@@ -69,6 +69,15 @@ func TestToSnakeCaseAndToKebabCase(t *testing.T) {
 		"12AB": "12_ab",
 		"1A":   "1_a",
 
+		// A connector ('_', '-' or space) that directly follows another
+		// punctuation rune is still a connector and must be converted, not
+		// kept verbatim. ('_' and '-' are themselves Unicode punctuation.)
+		"a._b":      "a._b",
+		"a.-b":      "a._b",
+		"foo.__bar": "foo.__bar",
+		"x!_y":      "x!_y",
+		"1,-2":      "1,_2",
+
 		// Punctuation and non-alphabet runes are kept as is.
 		"a.b":  "a.b",
 		"a'b":  "a'b",
