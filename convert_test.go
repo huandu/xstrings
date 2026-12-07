@@ -48,6 +48,13 @@ func TestToSnakeCaseAndToKebabCase(t *testing.T) {
 
 		"abc_123_def": "abc_123_def",
 
+		// Keep unchanged bytes distinct from a literal replacement rune.
+		"HTTP\xffStatus":   "http_\xffstatus",
+		"HTTP\xfeStatus":   "http_\xfestatus",
+		"HTTP\uFFFDStatus": "http_\uFFFDstatus",
+		"file\xff_name":    "file\xff_name",
+		"Name\xff":         "name\xff",
+
 		// Samples from the package document.
 		"FirstName": "first_name",
 		"GO_PATH":   "go_path",

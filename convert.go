@@ -427,15 +427,19 @@ func toLower(buf *stringBuilder, wt wordType, str string, connector rune) {
 
 	for len(str) > 0 {
 		r, size := utf8.DecodeRuneInString(str)
-		str = str[size:]
 
 		if isConnector(r) {
 			buf.WriteRune(connector)
 		} else if unicode.IsUpper(r) {
 			buf.WriteRune(unicode.ToLower(r))
+		} else if size == 1 {
+			// Preserve invalid bytes that decode to utf8.RuneError.
+			buf.WriteByte(str[0])
 		} else {
 			buf.WriteRune(r)
 		}
+
+		str = str[size:]
 	}
 }
 
