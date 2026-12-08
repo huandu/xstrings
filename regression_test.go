@@ -4,6 +4,8 @@
 package xstrings
 
 import (
+	"math/rand"
+	"sort"
 	"testing"
 	"unicode/utf8"
 )
@@ -148,5 +150,87 @@ func TestIssueSuccessorCarryAcrossRuneKind(t *testing.T) {
 		"z0*z": "z0*aa",
 		"-1_z": "-1_aa",
 		"0*-Z": "0*-AA",
+	})
+}
+
+// The following tests cover the defects left after #83 and the earlier
+// invalid-byte reports (#58, #65, #70-#76, #80) prompted a full audit of
+// every path where a decoded rune can reach the output. The rule is shared:
+// an invalid UTF-8 byte is an opaque one-byte unit and must never be
+// rewritten as U+FFFD.
+
+// ToCamelCase and ToPascalCase wrote every decoded rune back with WriteRune,
+// which replaces an invalid UTF-8 byte with the three-byte U+FFFD encoding.
+// Unchanged units must be copied byte-for-byte, as SwapCase already does.
+//
+// Regression test for the same class of defects as #80 and #83.
+func TestIssueCamelCasePreservesInvalidBytes(t *testing.T) {
+	runTestCases(t, ToCamelCase, _M{
+		"\xff":      "\xff",
+		"a\xffb":    "a\xffb",
+		"\xffabc":   "\xffabc",
+		"abc\xff":   "abc\xff",
+		"\xff\xfe":  "\xff\xfe",
+		"中\xff文":    "中\xff文",
+		"\uFFFDabc": "\uFFFDabc",
+	})
+
+	runTestCases(t, ToPascalCase, _M{
+		"\xff":      "\xff",
+		"a\xffb":    "A\xffb",
+		"\xffabc":   "\xffabc",
+		"abc\xff":   "Abc\xff",
+		"\xff\xfe":  "\xff\xfe",
+		"中\xff文":    "中\xff文",
+		"\uFFFDabc": "\uFFFDabc",
+	})
+}
+
+// Shuffle and ShuffleSource converted the input with []rune(str), which maps
+// every invalid byte to U+FFFD. Shuffle the original byte units instead.
+func TestIssueShufflePreservesInvalidBytes(t *testing.T) {
+	inputs := []string{"\xff", "a\xffb", "\xffabc", "abc\xff", "\xff_\xff", "中\xff文", "\xff\xfe"}
+
+	runTestCases(t, func(s string) string {
+		return ShuffleSource(s, rand.NewSource(1))
+	}, _M{
+		"\xff":      "\xff",
+		"a\xffb":    "a\xffb",
+		"\xffabc":   "bc\xffa",
+		"abc\xff":   "c\xffab",
+		"\xff_\xff": "\xff_\xff",
+		"中\xff文":    "中\xff文",
+		"\xff\xfe":  "\xff\xfe",
+	})
+
+	sorted := func(s string) string {
+		b := []byte(s)
+		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
+		return string(b)
+	}
+
+	for _, in := range inputs {
+		got := Shuffle(in)
+
+		if len(got) != len(in) || sorted(got) != sorted(in) {
+			t.Errorf("Shuffle(%q) = %q, want the same byte units", in, got)
+		}
+	}
+}
+
+// Successor used []rune(str) and incremented the last decoded rune. An
+// invalid byte is not a rune: it must be kept unchanged instead of being
+// rewritten as U+FFFD or incremented.
+func TestIssueSuccessorPreservesInvalidBytes(t *testing.T) {
+	runTestCases(t, Successor, _M{
+		"\xff":       "\xff",
+		"\xff\xfe":   "\xff\xfe",
+		"a\xff":      "b\xff",
+		"9\xff":      "10\xff",
+		"\xffz":      "\xffaa",
+		"z\xff":      "aa\xff",
+		"中\xff":      "中\xff",
+		"\U0010FFFF": "\uFFFD",
+		"中":          "丮",
 	})
 }
