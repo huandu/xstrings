@@ -61,6 +61,13 @@ func TestToSnakeCaseAndToKebabCase(t *testing.T) {
 		"GO PATH":   "go_path",
 		"GO-PATH":   "go_path",
 
+		// Titlecase letters start words just like their uppercase forms.
+		"ǅuro":       "ǆuro",
+		"myǅuro":     "my_ǆuro",
+		"Firstǈubav": "first_ǉubav",
+		"HTTPǅuro":   "http_ǆuro",
+		"myǆuro":     "myǆuro",
+
 		// Already separated words are kept.
 		"HTTP_20x_OK": "http_20x_ok",
 		"1_2":         "1_2",
