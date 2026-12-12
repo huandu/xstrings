@@ -247,6 +247,11 @@ const (
 	otherWord
 )
 
+// Titlecase letters such as ǅ also mark the start of a capitalized word.
+func isUpperOrTitle(r rune) bool {
+	return unicode.IsUpper(r) || unicode.IsTitle(r)
+}
+
 func nextWord(str string) (wt wordType, word, remaining string) {
 	if len(str) == 0 {
 		return
@@ -300,7 +305,7 @@ func nextWord(str string) (wt wordType, word, remaining string) {
 			remaining = remaining[size:]
 		}
 
-	case unicode.IsUpper(r):
+	case isUpperOrTitle(r):
 		wt = upperCaseWord
 		remaining = remaining[size:]
 
@@ -311,7 +316,7 @@ func nextWord(str string) (wt wordType, word, remaining string) {
 		r, size = nextValidRune(remaining, r)
 
 		switch {
-		case unicode.IsUpper(r):
+		case isUpperOrTitle(r):
 			prevSize := size
 			offset += size
 			remaining = remaining[size:]
@@ -319,7 +324,7 @@ func nextWord(str string) (wt wordType, word, remaining string) {
 			for len(remaining) > 0 {
 				r, size = nextValidRune(remaining, r)
 
-				if !unicode.IsUpper(r) {
+				if !isUpperOrTitle(r) {
 					break
 				}
 
@@ -343,7 +348,7 @@ func nextWord(str string) (wt wordType, word, remaining string) {
 			for len(remaining) > 0 {
 				r, size = nextValidRune(remaining, r)
 
-				if !isAlphabet(r) || unicode.IsUpper(r) {
+				if !isAlphabet(r) || isUpperOrTitle(r) {
 					break
 				}
 
@@ -359,7 +364,7 @@ func nextWord(str string) (wt wordType, word, remaining string) {
 		for len(remaining) > 0 {
 			r, size = nextValidRune(remaining, r)
 
-			if !isAlphabet(r) || unicode.IsUpper(r) {
+			if !isAlphabet(r) || isUpperOrTitle(r) {
 				break
 			}
 
@@ -433,7 +438,7 @@ func toLower(buf *stringBuilder, wt wordType, str string, connector rune) {
 
 		if isConnector(r) {
 			buf.WriteRune(connector)
-		} else if unicode.IsUpper(r) {
+		} else if isUpperOrTitle(r) {
 			buf.WriteRune(unicode.ToLower(r))
 		} else if size == 1 {
 			// Preserve invalid bytes that decode to utf8.RuneError.
