@@ -105,6 +105,13 @@ func TestTranslate(t *testing.T) {
 		sep("a-b", "a-", "x"): "x-b",
 		sep("a-b", "-a", "x"): "x-b",
 
+		// Ignored characters after a range must not add a replacement rune.
+		sep("abc\uFFFD", "a-c-", "x"):  "xxx\uFFFD",
+		sep("abc\uFFFD", "^a-c-", "x"): "abcx",
+		sep("abc", "abc", "x-y--"):     "xyy",
+		sep("abc", "a-c", "z-y\\"):     "zyy",
+		sep("abc", "a-c", "x-y\\-"):    "xy-",
+
 		// "-" must be escaped to be used as a normal character.
 		sep("a-b", `\-`, "x"): "axb",
 
@@ -230,7 +237,8 @@ func TestDelete(t *testing.T) {
 		// "^" alone deletes every rune.
 		sep("abc", "^"): "",
 
-		sep("a\x00b", "\x00"): "ab",
+		sep("a\x00b", "\x00"):    "ab",
+		sep("abc\uFFFD", "a-c-"): "\uFFFD",
 
 		// Nothing matches, the input is returned untouched.
 		sep("a\uFFFDb", "z"): "a\uFFFDb",
@@ -254,10 +262,11 @@ func TestCount(t *testing.T) {
 		sep("hello", ""): "0",
 		sep("", "a"):     "0",
 
-		sep("hello", "l"):       "2",
-		sep("hello", "^e-l"):    "1",
-		sep("abc", "^"):         "3",
-		sep("abcdef", "a-cx-z"): "3",
+		sep("hello", "l"):        "2",
+		sep("hello", "^e-l"):     "1",
+		sep("abc", "^"):          "3",
+		sep("abcdef", "a-cx-z"):  "3",
+		sep("abc\uFFFD", "a-c-"): "3",
 	})
 }
 
