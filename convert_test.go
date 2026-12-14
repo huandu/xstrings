@@ -67,6 +67,9 @@ func TestToSnakeCaseAndToKebabCase(t *testing.T) {
 		"Firstǈubav": "first_ǉubav",
 		"HTTPǅuro":   "http_ǆuro",
 		"myǆuro":     "myǆuro",
+		"ᾈuro":       "ᾀuro",
+		"myᾈuro":     "my_ᾀuro",
+		"Ǆuro":       "ǆuro",
 
 		// Already separated words are kept.
 		"HTTP_20x_OK": "http_20x_ok",
@@ -150,6 +153,16 @@ func TestToCamelCase(t *testing.T) {
 		"1_2":          "12",
 		"_a_B_":        "_aB_",
 		"中文_测试":        "中文测试",
+
+		// Titlecase runes are capitalized word starts. Use ToTitle, not
+		// ToUpper, so the titlecase form is preserved when capitalizing.
+		"ǅuro":     "ǆuro",
+		"ǆuro":     "ǆuro",
+		"Ǆuro":     "ǆuro",
+		"my-ǅuro":  "myǅuro",
+		"my-ǆuro":  "myǅuro",
+		"HTTPǅuro": "httpǆuro",
+		"ᾈuro":     "ᾀuro",
 	})
 }
 
@@ -189,6 +202,16 @@ func TestToPascalCase(t *testing.T) {
 		"1_2":          "12",
 		"_a_B_":        "_AB_",
 		"中文_测试":        "中文测试",
+
+		// Titlecase runes are capitalized word starts. Use ToTitle, not
+		// ToUpper, so the titlecase form is preserved when capitalizing.
+		"ǅuro":     "ǅuro",
+		"ǆuro":     "ǅuro",
+		"Ǆuro":     "ǅuro",
+		"my-ǅuro":  "Myǅuro",
+		"my-ǆuro":  "Myǅuro",
+		"HTTPǅuro": "Httpǆuro",
+		"ᾈuro":     "ᾈuro",
 	})
 }
 
