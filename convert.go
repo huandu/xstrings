@@ -466,7 +466,7 @@ func SwapCase(str string) string {
 		r, size = utf8.DecodeRuneInString(str)
 
 		switch {
-		case unicode.IsUpper(r):
+		case unicode.IsUpper(r) || unicode.IsTitle(r):
 			buf.WriteRune(unicode.ToLower(r))
 
 		case unicode.IsLower(r):
