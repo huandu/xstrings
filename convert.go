@@ -456,6 +456,15 @@ func toLower(buf *stringBuilder, wt wordType, str string, connector rune) {
 }
 
 // SwapCase will swap characters case from upper to lower or lower to upper.
+//
+// It uses Unicode simple case mappings: uppercase (Lu) and titlecase (Lt)
+// letters are mapped with the simple lowercase mapping, and lowercase (Ll)
+// letters with the simple uppercase mapping. The lowercase branch must stay
+// on the uppercase mapping, not the titlecase mapping: for example, 46
+// Georgian lowercase letters have an identity titlecase mapping, so ა would
+// stay unchanged instead of becoming Ა.
+//
+// SwapCase is not an involution for cased digraphs: ǅ → ǆ → Ǆ → ǆ.
 func SwapCase(str string) string {
 	var r rune
 	var size int
@@ -466,7 +475,7 @@ func SwapCase(str string) string {
 		r, size = utf8.DecodeRuneInString(str)
 
 		switch {
-		case unicode.IsUpper(r):
+		case isCapitalizedRune(r):
 			buf.WriteRune(unicode.ToLower(r))
 
 		case unicode.IsLower(r):
