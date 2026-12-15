@@ -139,6 +139,23 @@ func TestTranslate(t *testing.T) {
 	})
 }
 
+func TestTranslateComplementTarget(t *testing.T) {
+	cases := []struct{ to, want string }{
+		{`x-y-`, "ayy"},
+		{`xy-`, "ayy"},
+		{`z-y\`, "ayy"},
+		{`x-y\-`, "a--"},
+		{`x-y\\`, `a\\`},
+		{`x-yz`, "azz"},
+		{`---`, "a\uFFFD\uFFFD"},
+	}
+	for _, c := range cases {
+		if got := Translate("abc", "^a", c.to); got != c.want {
+			t.Errorf("Translate(%q, %q, %q) = %q, want %q", "abc", "^a", c.to, got, c.want)
+		}
+	}
+}
+
 func TestTranslateReplacementCharacterPatterns(t *testing.T) {
 	cases := []struct {
 		name, str, from, to, want string

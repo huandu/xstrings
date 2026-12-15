@@ -90,20 +90,21 @@ func NewTranslator(from, to string) *Translator {
 	if deletion {
 		toStart = utf8.RuneError
 		toEnd = noRune
-	} else {
+	} else if reverted {
 		// If from pattern is reverted, only the last rune in the to pattern will be used.
-		if reverted {
-			var size int
-
-			for len(to) > 0 {
-				toStart, size = utf8.DecodeRuneInString(to)
-				to = to[size:]
+		toEnd = noRune
+		var step rune
+		for len(to) > 0 {
+			to, toStart, toEnd, step = nextRuneRange(to, toEnd)
+			if step != 0 {
+				toStart, toEnd = toEnd, noRune
 			}
-
-			toEnd = noRune
-		} else {
-			to, toStart, toEnd, toRangeStep = nextRuneRange(to, noRune)
 		}
+		if toEnd != noRune {
+			toStart, toEnd = toEnd, noRune
+		}
+	} else {
+		to, toStart, toEnd, toRangeStep = nextRuneRange(to, noRune)
 	}
 
 	fromEnd = noRune
