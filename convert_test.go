@@ -231,6 +231,10 @@ func TestSwapCase(t *testing.T) {
 		"ß":     "ß",    // unicode.ToUpper("ß") is "ß" in Go.
 		"ǅabc":  "ǆABC", // Titlecase letters swap to lowercase.
 		"ǆABC":  "Ǆabc",
+		"Ǆabc":  "ǆABC", // Uppercase member of the digraph triple.
+		"ᾈ":     "ᾀ",    // Greek titlecase letter swaps to lowercase.
+		"ᾀ":     "ᾈ",
+		"ა":     "Ა", // Georgian guard: lowercase uses ToUpper, not ToTitle (identity).
 		"İ":     "i",
 
 		// Bytes outside cased runes are preserved, including invalid UTF-8.
