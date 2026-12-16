@@ -522,3 +522,92 @@ func TestTranslatorReuse(t *testing.T) {
 		"xyz":   "xyz",
 	})
 }
+
+func TestTranslatePatternParserBoundaries(t *testing.T) {
+	// Public API cases that exercise the parser edges: trailing backslashes,
+	// escaped range endpoints, and dash-only patterns.
+	cases := []struct {
+		name, str, from, to, want string
+	}{
+		{"trailing backslash after literal", "abc", `a\`, "x", "xbc"},
+		{"trailing backslash maps both runes", `a\b`, `a\`, "x", "xxb"},
+		{"escaped dash as range endpoint", "a-b", `a-\-`, "x", "xxb"},
+		{"escaped leading dash", "a-b", `-\-`, "x", "axb"},
+		{"escaped dash after literal", `a-b`, `a\-`, "x", `xxb`},
+		{"range with trailing literals", "abcd", "a-bcd", "x", "xxxx"},
+		{"two ranges", "abcdef", "a-bd-e", "x", "xxcxxf"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Translate(c.str, c.from, c.to); got != c.want {
+				t.Errorf("Translate(%q, %q, %q) = %q, want %q", c.str, c.from, c.to, got, c.want)
+			}
+		})
+	}
+}
+
+func TestNextRuneRange(t *testing.T) {
+	cases := []struct {
+		name       string
+		str        string
+		last       rune
+		remaining  string
+		start, end rune
+		step       rune
+	}{
+		{"empty", "", noRune, "", utf8.RuneError, noRune, 0},
+		{"empty with pending rune", "", 'a', "", 'a', noRune, 0},
+		{"single rune", "a", noRune, "", 'a', noRune, 0},
+		{"two runes", "ab", noRune, "", 'a', 'b', 0},
+		{"two runes with remainder", "abc", noRune, "c", 'a', 'b', 0},
+		{"leading dash", "-a", noRune, "", '-', 'a', 0},
+		{"trailing dash", "-", noRune, "", '-', noRune, 0},
+		{"trailing dash with pending rune", "-", 'a', "", 'a', '-', 0},
+		{"ascending range", "a-c", noRune, "", 'a', 'c', 1},
+		{"ascending range with remainder", "a-cx", noRune, "x", 'a', 'c', 1},
+		{"descending range", "c-a", noRune, "", 'c', 'a', -1},
+		{"range with pending rune", "-x", 'a', "", 'a', 'x', 1},
+		{"same endpoint range", "a-a", noRune, "", 'a', noRune, 0},
+		{"escaped literal", `\a`, noRune, "", 'a', noRune, 0},
+		{"escaped dash", `\-`, noRune, "", '-', noRune, 0},
+		{"escaped dash after literal", `a\-`, noRune, "", 'a', '-', 0},
+		{"escaped range endpoint", `a-\-`, noRune, "", 'a', '-', -1},
+		{"trailing backslash", `\`, noRune, "", '\\', noRune, 0},
+		{"trailing backslash with pending rune", `a\`, noRune, "", 'a', '\\', 0},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			remaining, start, end, step := nextRuneRange(c.str, c.last)
+			if remaining != c.remaining || start != c.start || end != c.end || step != c.step {
+				t.Errorf("nextRuneRange(%q, %d) = (%q, %U, %U, %d), want (%q, %U, %U, %d)",
+					c.str, c.last, remaining, start, end, step, c.remaining, c.start, c.end, c.step)
+			}
+		})
+	}
+}
+
+func TestNextLiteralRune(t *testing.T) {
+	cases := []struct {
+		name  string
+		str   string
+		i     int
+		want  rune
+		nextI int
+	}{
+		{"out of range", "ab", 2, utf8.RuneError, 2},
+		{"escaped rune", `a\b`, 1, 'b', 3},
+		{"ordinary rune", "ab", 0, 'a', 1},
+		{"trailing backslash", `a\`, 1, '\\', 2},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, nextI := nextLiteralRune([]rune(c.str), c.i)
+			if got != c.want || nextI != c.nextI {
+				t.Errorf("nextLiteralRune(%q, %d) = (%U, %d), want (%U, %d)",
+					c.str, c.i, got, nextI, c.want, c.nextI)
+			}
+		})
+	}
+}
