@@ -55,7 +55,7 @@ func TestTranslate(t *testing.T) {
 		// If no rune matches, the input is returned untouched.
 		sep("a\xffb", "z", "X"): "a\xffb",
 
-		// "^" alone matches every rune.
+		// Intentional xstrings extension: a lone "^" matches every rune.
 		sep("abc", "^", "x"): "xxx",
 		sep("abc", "^", ""):  "",
 
@@ -101,18 +101,19 @@ func TestTranslate(t *testing.T) {
 		// A range whose start and end are the same is a single rune.
 		sep("abc", "a-a", "x"): "xbc",
 
-		// A leading or trailing "-" is ignored.
-		sep("a-b", "a-", "x"): "x-b",
-		sep("a-b", "-a", "x"): "x-b",
+		// A leading or trailing "-" represents itself.
+		sep("a-b", "a-", "x"): "xxb",
+		sep("a-b", "-a", "x"): "xxb",
+		sep("a-b", "-", "x"):  "axb",
 
-		// Ignored characters after a range must not add a replacement rune.
+		// A trailing "-" after a range is a normal character.
 		sep("abc\uFFFD", "a-c-", "x"):  "xxx\uFFFD",
 		sep("abc\uFFFD", "^a-c-", "x"): "abcx",
-		sep("abc", "abc", "x-y--"):     "xyy",
-		sep("abc", "a-c", "z-y\\"):     "zyy",
+		sep("abc", "abc", "x-y--"):     "xy-",
+		sep("abc", "a-c", "z-y\\"):     "zy\\",
 		sep("abc", "a-c", "x-y\\-"):    "xy-",
 
-		// "-" must be escaped to be used as a normal character.
+		// "-" can be escaped to be used as a normal character.
 		sep("a-b", `\-`, "x"): "axb",
 
 		// "\\" matches a single backslash.
@@ -137,6 +138,66 @@ func TestTranslate(t *testing.T) {
 		sep("hello", "h", "\x00"):  "\x00ello",
 		sep("hello", "l", "\x00x"): "he\x00\x00o",
 	})
+}
+
+func TestTranslateReferenceSelectorSemantics(t *testing.T) {
+	// These cases follow Ruby String#tr and Perl tr/// character-selector
+	// semantics: '-' is a range only between two characters, edge '-' and
+	// backslashes are literals, and complemented translation uses the last
+	// rune of the replacement selector.
+	cases := []struct {
+		name, str, from, to, want string
+	}{
+		{"trailing dash after range", "abc", "^a", "x-y-", "a--"},
+		{"trailing dash after literals", "abc", "^a", "xy-", "a--"},
+		{"trailing dash after range in selector", "abc", "^a", "a-c-", "a--"},
+		{"trailing escaped dash", "abc", "^a", `x-y\-`, "a--"},
+		{"trailing backslash", "abc", "^a", `x-y\`, `a\\`},
+		{"dash-only replacement", "abc", "^a", "---", "a--"},
+		{"single dash replacement", "abc", "^a", "-", "a--"},
+		{"caret in replacement is literal", "abc", "^a", "^", "a^^"},
+		{"leading dash in replacement", "abc", "^a", "-x", "axx"},
+		{"range endpoint is last replacement", "abc", "^a", "x-yz", "azz"},
+		{"longer replacement uses last rune", "abc", "^a", "xyz", "azz"},
+		{"empty replacement deletes complement", "abc", "^a", "", "a"},
+		{"short normal replacement", "abc", "abc", "x", "xxx"},
+		{"longer normal replacement ignores extra", "abc", "a", "xyz", "xbc"},
+		{"normal trailing dash", "abc", "abc", "x-y-", "xy-"},
+		{"normal dash-only replacement", "abc", "abc", "---", "---"},
+		{"leading dash selector", "a-b", "-", "x", "axb"},
+		{"trailing dash selector", "a-b", "a-", "x", "xxb"},
+		{"escaped leading caret", "a^", `\^`, "x", "ax"},
+		{"intentional extension: lone caret is full set", "abc", "^", "x", "xxx"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Translate(c.str, c.from, c.to); got != c.want {
+				t.Errorf("Translate(%q, %q, %q) = %q, want %q", c.str, c.from, c.to, got, c.want)
+			}
+		})
+	}
+}
+
+func TestTranslateIntentionalExtensions(t *testing.T) {
+	// These behaviors are deliberately kept for xstrings compatibility even
+	// though some reference implementations differ.
+	cases := []struct {
+		name, str, from, to, want string
+	}{
+		{"descending range", "hello", "z-a", "a-z", "svool"},
+		{"lone caret matches every rune", "abc", "^", "x", "xxx"},
+		{"same endpoint range maps one rune", "abc", "a-a", "x", "xbc"},
+		{"dash-only selector targets dash", "a-b", "---", "x", "axb"},
+		{"dash-only replacement maps dashes", "abc", "abc", "---", "---"},
+		{"complement empty replacement deletes", "abc", "^a", "", "a"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Translate(c.str, c.from, c.to); got != c.want {
+				t.Errorf("Translate(%q, %q, %q) = %q, want %q", c.str, c.from, c.to, got, c.want)
+			}
+		})
+	}
 }
 
 func TestTranslateReplacementCharacterPatterns(t *testing.T) {
@@ -166,19 +227,34 @@ func TestTranslateReplacementCharacterPatterns(t *testing.T) {
 	}
 }
 
-func TestTranslatorIgnoredPatternCharacters(t *testing.T) {
-	// Keep the existing replacement-rune fallback for patterns with no literals.
-	for _, pattern := range []string{"-", "---", "\\"} {
-		if got := Translate("\uFFFDab", pattern, "x"); got != "xab" {
-			t.Errorf("Translate with from %q = %q, want %q", pattern, got, "xab")
-		}
-		if got := Translate("\uFFFDab", "^"+pattern, "x"); got != "\uFFFDxx" {
-			t.Errorf("Translate with reverted from %q = %q", pattern, got)
-		}
-		tr := NewTranslator("ab", pattern)
-		if got, matched := tr.TranslateRune('a'); !matched || got != utf8.RuneError {
-			t.Errorf("TranslateRune with to %q = (%U, %v)", pattern, got, matched)
-		}
+func TestTranslatorLiteralDashAndBackslashPatterns(t *testing.T) {
+	// A leading/trailing dash or backslash is a literal character, matching
+	// Ruby String#tr and Perl tr/// character-selector semantics.
+	cases := []struct {
+		name, pattern, str, want, complemented string
+		toRune                                 rune
+	}{
+		{"dash", "-", "a-b", "axb", "x-x", '-'},
+		{"dashes", "---", "a-b", "axb", "x-x", '-'},
+		{"backslash", `\\`, "a-b", "a-b", "xxx", '\\'},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Translate(c.str, c.pattern, "x"); got != c.want {
+				t.Errorf("Translate(%q, %q, %q) = %q, want %q", c.str, c.pattern, "x", got, c.want)
+			}
+			if got := Translate("\uFFFDab", c.pattern, "x"); got != "\uFFFDab" {
+				t.Errorf("Translate with from %q = %q, want %q", c.pattern, got, "\uFFFDab")
+			}
+			if got := Translate(c.str, "^"+c.pattern, "x"); got != c.complemented {
+				t.Errorf("Translate(%q, %q, %q) = %q, want %q", c.str, "^"+c.pattern, "x", got, c.complemented)
+			}
+			tr := NewTranslator("ab", c.pattern)
+			if got, matched := tr.TranslateRune('a'); !matched || got != c.toRune {
+				t.Errorf("TranslateRune with to %q = (%U, %v), want (%U, true)", c.pattern, got, matched, c.toRune)
+			}
+		})
 	}
 }
 
@@ -234,7 +310,7 @@ func TestDelete(t *testing.T) {
 		sep("hello", ""): "hello",
 		sep("", "a"):     "",
 
-		// "^" alone deletes every rune.
+		// Intentional xstrings extension: a lone "^" deletes every rune.
 		sep("abc", "^"): "",
 
 		sep("a\x00b", "\x00"):    "ab",
@@ -357,6 +433,7 @@ func TestTranslatorTranslateRune(t *testing.T) {
 		// A reverted pattern matches every rune but the listed ones.
 		{"^a-c", "z", 'a', 'a', false},
 		{"^a-c", "z", 'd', 'z', true},
+		// Intentional xstrings extension: a lone "^" matches every rune.
 		{"^", "z", 0, 'z', true},
 		{"^", "z", '\U0010ffff', 'z', true},
 		{"^", "z", utf8.RuneError, 'z', true},
@@ -444,4 +521,93 @@ func TestTranslatorReuse(t *testing.T) {
 		"aeiou": "12345",
 		"xyz":   "xyz",
 	})
+}
+
+func TestTranslatePatternParserBoundaries(t *testing.T) {
+	// Public API cases that exercise the parser edges: trailing backslashes,
+	// escaped range endpoints, and dash-only patterns.
+	cases := []struct {
+		name, str, from, to, want string
+	}{
+		{"trailing backslash after literal", "abc", `a\`, "x", "xbc"},
+		{"trailing backslash maps both runes", `a\b`, `a\`, "x", "xxb"},
+		{"escaped dash as range endpoint", "a-b", `a-\-`, "x", "xxb"},
+		{"escaped leading dash", "a-b", `-\-`, "x", "axb"},
+		{"escaped dash after literal", `a-b`, `a\-`, "x", `xxb`},
+		{"range with trailing literals", "abcd", "a-bcd", "x", "xxxx"},
+		{"two ranges", "abcdef", "a-bd-e", "x", "xxcxxf"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Translate(c.str, c.from, c.to); got != c.want {
+				t.Errorf("Translate(%q, %q, %q) = %q, want %q", c.str, c.from, c.to, got, c.want)
+			}
+		})
+	}
+}
+
+func TestNextRuneRange(t *testing.T) {
+	cases := []struct {
+		name       string
+		str        string
+		last       rune
+		remaining  string
+		start, end rune
+		step       rune
+	}{
+		{"empty", "", noRune, "", utf8.RuneError, noRune, 0},
+		{"empty with pending rune", "", 'a', "", 'a', noRune, 0},
+		{"single rune", "a", noRune, "", 'a', noRune, 0},
+		{"two runes", "ab", noRune, "", 'a', 'b', 0},
+		{"two runes with remainder", "abc", noRune, "c", 'a', 'b', 0},
+		{"leading dash", "-a", noRune, "", '-', 'a', 0},
+		{"trailing dash", "-", noRune, "", '-', noRune, 0},
+		{"trailing dash with pending rune", "-", 'a', "", 'a', '-', 0},
+		{"ascending range", "a-c", noRune, "", 'a', 'c', 1},
+		{"ascending range with remainder", "a-cx", noRune, "x", 'a', 'c', 1},
+		{"descending range", "c-a", noRune, "", 'c', 'a', -1},
+		{"range with pending rune", "-x", 'a', "", 'a', 'x', 1},
+		{"same endpoint range", "a-a", noRune, "", 'a', noRune, 0},
+		{"escaped literal", `\a`, noRune, "", 'a', noRune, 0},
+		{"escaped dash", `\-`, noRune, "", '-', noRune, 0},
+		{"escaped dash after literal", `a\-`, noRune, "", 'a', '-', 0},
+		{"escaped range endpoint", `a-\-`, noRune, "", 'a', '-', -1},
+		{"trailing backslash", `\`, noRune, "", '\\', noRune, 0},
+		{"trailing backslash with pending rune", `a\`, noRune, "", 'a', '\\', 0},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			remaining, start, end, step := nextRuneRange(c.str, c.last)
+			if remaining != c.remaining || start != c.start || end != c.end || step != c.step {
+				t.Errorf("nextRuneRange(%q, %d) = (%q, %U, %U, %d), want (%q, %U, %U, %d)",
+					c.str, c.last, remaining, start, end, step, c.remaining, c.start, c.end, c.step)
+			}
+		})
+	}
+}
+
+func TestNextLiteralRune(t *testing.T) {
+	cases := []struct {
+		name  string
+		str   string
+		i     int
+		want  rune
+		nextI int
+	}{
+		{"out of range", "ab", 2, utf8.RuneError, 2},
+		{"escaped rune", `a\b`, 1, 'b', 3},
+		{"ordinary rune", "ab", 0, 'a', 1},
+		{"trailing backslash", `a\`, 1, '\\', 2},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, nextI := nextLiteralRune([]rune(c.str), c.i)
+			if got != c.want || nextI != c.nextI {
+				t.Errorf("nextLiteralRune(%q, %d) = (%U, %d), want (%U, %d)",
+					c.str, c.i, got, nextI, c.want, c.nextI)
+			}
+		})
+	}
 }
