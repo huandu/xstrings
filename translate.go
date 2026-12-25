@@ -61,10 +61,14 @@ func NewTranslator(from, to string) *Translator {
 	var fromRangeSize, toRangeSize rune
 	var singleRunes []rune
 
+	// A range like "x-x" leaves no pending rune but may be followed by more replacements.
+	hasMoreReplacements := func() bool {
+		return toEnd != noRune || to != ""
+	}
+
 	// Update the to rune range.
 	updateRange := func() {
-		// No more rune to read in the to rune pattern.
-		if toEnd == noRune {
+		if !hasMoreReplacements() {
 			return
 		}
 
@@ -120,7 +124,7 @@ func NewTranslator(from, to string) *Translator {
 			continue
 		}
 
-		for toEnd != noRune && fromStart != fromEnd {
+		for hasMoreReplacements() && fromStart != fromEnd {
 			// If mapped rune is a single character instead of a range, simply shift first
 			// rune in the range.
 			if toRangeStep == 0 {

@@ -101,6 +101,12 @@ func TestTranslate(t *testing.T) {
 		// A range whose start and end are the same is a single rune.
 		sep("abc", "a-a", "x"): "xbc",
 
+		// Keep reading the to pattern after a single-rune range.
+		sep("ab", "ab", "x-xy"):     "xy",
+		sep("abc", "a-c", "x-xy-z"): "xyz",
+		sep("abcd", "a-d", "wx-xy"): "wxyy",
+		sep("abc", "abc", "α-αβ"):   "αββ",
+
 		// A leading or trailing "-" represents itself.
 		sep("a-b", "a-", "x"): "xxb",
 		sep("a-b", "-a", "x"): "xxb",
