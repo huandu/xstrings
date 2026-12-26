@@ -77,7 +77,8 @@ func Width(str string) int {
 // http://php.net/manual/en/function.mb-strwidth.php
 func RuneWidth(r rune) int {
 	switch {
-	case r == utf8.RuneError || r < '\x20':
+	case r == utf8.RuneError || r < '\x20' || ('\x7f' <= r && r < '\xa0'):
+		// Control runes (C0, DEL and C1) have no width.
 		return 0
 
 	case '\x20' <= r && r < '\u2000':

@@ -128,7 +128,9 @@ func TestRuneWidth(t *testing.T) {
 		"\x00":   "0",
 		"\x1f":   "0",
 		"\x20":   "1",
-		"\x7f":   "1",
+		"\x7f":   "0",
+		"\u0085": "0",
+		"\u009f": "0",
 		"\u00a0": "1",
 		"\u1fff": "1",
 		"\u2000": "2",
@@ -145,8 +147,8 @@ func TestRuneWidth(t *testing.T) {
 		"\uFFFD": "0",
 
 		// NOTE: PHP's mb_strwidth, which is referenced by RuneWidth's
-		// document, reports 0 for "\x7f" and 1 for "\u2018". The values
-		// asserted here are the current xstrings behaviour.
+		// document, reports 1 for "\u2018". The value asserted here is
+		// the current xstrings behaviour.
 		"\u2018": "2",
 	})
 }
