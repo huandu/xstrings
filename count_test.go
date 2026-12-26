@@ -6,6 +6,7 @@ package xstrings
 import (
 	"fmt"
 	"testing"
+	"unicode"
 )
 
 func TestLen(t *testing.T) {
@@ -146,9 +147,24 @@ func TestRuneWidth(t *testing.T) {
 		// RuneError is treated as a zero width rune.
 		"\uFFFD": "0",
 
-		// NOTE: PHP's mb_strwidth, which is referenced by RuneWidth's
-		// document, reports 1 for "\u2018". The value asserted here is
-		// the current xstrings behaviour.
+		// NOTE: RuneWidth follows Unicode for control codes (Cc), while
+		// PHP's mb_strwidth reports 1 for DEL and C1. It also reports
+		// 1 for "\u2018". The values asserted here are xstrings' Unicode-
+		// based and backward-compatible behavior.
 		"\u2018": "2",
 	})
+}
+
+func TestRuneWidthControlCodes(t *testing.T) {
+	// All Unicode control codes (General_Category=Cc) have zero width.
+	// PHP's mb_strwidth gives DEL and C1 width 1, which is less correct.
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if unicode.IsControl(r) && RuneWidth(r) != 0 {
+			t.Errorf("RuneWidth(%U) = %d, want 0", r, RuneWidth(r))
+		}
+	}
+
+	if got := RuneWidth('\u00a0'); got != 1 {
+		t.Errorf("RuneWidth(U+00A0) = %d, want 1", got)
+	}
 }
