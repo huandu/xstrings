@@ -417,12 +417,21 @@ func nextValidRune(str string, prev rune) (r rune, size int) {
 	for len(str) > 0 {
 		r, sz = utf8.DecodeRuneInString(str)
 		size += sz
+		str = str[sz:]
 
 		if r != utf8.RuneError {
+			// Include combining marks in the base rune's size so a word
+			// boundary never separates a letter from its accents.
+			for len(str) > 0 && str[0] >= utf8.RuneSelf {
+				mark, n := utf8.DecodeRuneInString(str)
+				if !unicode.IsMark(mark) {
+					break
+				}
+				size += n
+				str = str[n:]
+			}
 			return
 		}
-
-		str = str[sz:]
 	}
 
 	r = prev

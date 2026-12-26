@@ -61,6 +61,13 @@ func TestToSnakeCaseAndToKebabCase(t *testing.T) {
 		"GO PATH":   "go_path",
 		"GO-PATH":   "go_path",
 
+		// Keep combining marks with their base letter, including when
+		// the last capital starts a new word after an acronym.
+		"Cafe\u0301Name":     "cafe\u0301_name",
+		"re\u0301sume\u0301": "re\u0301sume\u0301",
+		"HTTPE\u0301tat":     "http_e\u0301tat",
+		"a\u0302\u0301B":     "a\u0302\u0301_b",
+
 		// Titlecase letters start words just like their uppercase forms.
 		"ǅuro":       "ǆuro",
 		"myǅuro":     "my_ǆuro",
