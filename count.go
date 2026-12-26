@@ -91,13 +91,16 @@ const (
 //     visible glyph and therefore zero width. PHP's mb_strwidth reports
 //     width 1 for DEL and C1.
 //   - The Unicode replacement character (utf8.RuneError) has zero width.
+//   - Values that are not valid Unicode scalar values (negative runes,
+//     UTF-16 surrogates and runes above unicode.MaxRune) have zero width.
 //
 // Other differences from PHP, such as ambiguous-width characters like
 // U+2018 (2 here, 1 in PHP), are kept for backward compatibility.
 func RuneWidth(r rune) int {
 	switch {
-	case r == utf8.RuneError || unicode.IsControl(r):
-		// Control codes and the replacement character have no visible glyph.
+	case !utf8.ValidRune(r) || r == utf8.RuneError || unicode.IsControl(r):
+		// Invalid runes, control codes and the replacement character
+		// have no visible glyph.
 		return 0
 
 	case r < wideStart:
