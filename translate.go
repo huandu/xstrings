@@ -4,6 +4,7 @@
 package xstrings
 
 import (
+	"sort"
 	"unicode"
 	"unicode/utf8"
 )
@@ -18,6 +19,17 @@ type runeRangeMap struct {
 	ToHi   rune
 }
 
+// runeRangeSegment is a disjoint, sorted piece of the compiled ranges.
+// Overlapping ranges are resolved while building the index, with a later
+// range taking precedence over an earlier one, so a lookup only needs a
+// binary search instead of scanning every range.
+type runeRangeSegment struct {
+	lo   rune // Lower bound of the segment, inclusive.
+	hi   rune // Higher bound of the segment, inclusive.
+	to   rune // Translation of lo.
+	step rune // How the translation changes per rune: -1, 0 or 1.
+}
+
 type runeDict struct {
 	Dict [unicode.MaxASCII + 1]rune
 	Set  [unicode.MaxASCII + 1]bool
@@ -29,12 +41,13 @@ type runeMap map[rune]rune
 // If a from/to pattern pair needs to be used more than once, it's recommended
 // to create a Translator and reuse it.
 type Translator struct {
-	quickDict  *runeDict       // A quick dictionary to look up rune by index. Only available for latin runes.
-	runeMap    runeMap         // Rune map for translation.
-	ranges     []*runeRangeMap // Ranges of runes.
-	mappedRune rune            // If mappedRune >= 0, all matched runes are translated to the mappedRune.
-	reverted   bool            // If from pattern starts with '^', only unmatched characters will be translated.
-	deletion   bool            // If to pattern is empty, all matched characters will be deleted.
+	quickDict  *runeDict          // A quick dictionary to look up rune by index. Only available for latin runes.
+	runeMap    runeMap            // Rune map for translation.
+	ranges     []*runeRangeMap    // Ranges of runes, only used while compiling.
+	rangeIndex []runeRangeSegment // Sorted disjoint segments built from ranges.
+	mappedRune rune               // If mappedRune >= 0, all matched runes are translated to the mappedRune.
+	reverted   bool               // If from pattern starts with '^', only unmatched characters will be translated.
+	deletion   bool               // If to pattern is empty, all matched characters will be deleted.
 	hasPattern bool
 }
 
@@ -182,7 +195,126 @@ func NewTranslator(from, to string) *Translator {
 		tr.mappedRune = toStart
 	}
 
+	tr.rangeIndex = buildRangeIndex(tr.ranges)
+	tr.ranges = nil
+
 	return tr
+}
+
+// buildRangeIndex resolves ranges into sorted disjoint segments. When ranges
+// overlap, the range added later wins, matching the previous reverse scan in
+// translateRune. A sweep over range endpoints keeps this O(n log n) in the
+// number of ranges instead of quadratic.
+func buildRangeIndex(ranges []*runeRangeMap) []runeRangeSegment {
+	if len(ranges) == 0 {
+		return nil
+	}
+
+	type event struct {
+		pos rune
+		idx int
+		add bool
+	}
+
+	events := make([]event, 0, len(ranges)*2)
+	for i, rrm := range ranges {
+		events = append(events, event{pos: rrm.FromLo, idx: i, add: true})
+		events = append(events, event{pos: rrm.FromHi + 1, idx: i})
+	}
+	sort.Slice(events, func(i, j int) bool { return events[i].pos < events[j].pos })
+
+	active := make([]bool, len(ranges))
+
+	// Max-heap of active range indexes; the largest index is the range added
+	// last and therefore the one that wins an overlap. Removed ranges are
+	// discarded lazily when they reach the top.
+	var heap []int
+	push := func(idx int) {
+		heap = append(heap, idx)
+		for i := len(heap) - 1; i > 0; {
+			parent := (i - 1) / 2
+			if heap[parent] >= heap[i] {
+				break
+			}
+			heap[parent], heap[i] = heap[i], heap[parent]
+			i = parent
+		}
+	}
+	winner := func() (int, bool) {
+		for len(heap) > 0 {
+			if active[heap[0]] {
+				return heap[0], true
+			}
+
+			last := len(heap) - 1
+			heap[0] = heap[last]
+			heap = heap[:last]
+			for i := 0; ; {
+				largest := i
+				if left := 2*i + 1; left < len(heap) && heap[left] > heap[largest] {
+					largest = left
+				}
+				if right := 2*i + 2; right < len(heap) && heap[right] > heap[largest] {
+					largest = right
+				}
+				if largest == i {
+					break
+				}
+				heap[i], heap[largest] = heap[largest], heap[i]
+				i = largest
+			}
+		}
+		return 0, false
+	}
+
+	var segments []runeRangeSegment
+	for i := 0; i < len(events); {
+		pos := events[i].pos
+		for i < len(events) && events[i].pos == pos {
+			if events[i].add {
+				active[events[i].idx] = true
+				push(events[i].idx)
+			} else {
+				active[events[i].idx] = false
+			}
+			i++
+		}
+
+		if i >= len(events) {
+			break
+		}
+
+		idx, ok := winner()
+		if !ok {
+			continue
+		}
+
+		rrm := ranges[idx]
+		segment := runeRangeSegment{lo: pos, hi: events[i].pos - 1}
+		switch {
+		case rrm.ToLo < rrm.ToHi:
+			segment.step = 1
+			segment.to = rrm.ToLo + pos - rrm.FromLo
+		case rrm.ToLo > rrm.ToHi:
+			segment.step = -1
+			segment.to = rrm.ToLo - pos + rrm.FromLo
+		default:
+			segment.to = rrm.ToLo
+		}
+
+		// Merge with the previous segment when the mapping is continuous.
+		if n := len(segments); n > 0 {
+			prev := &segments[n-1]
+			if prev.hi+1 == segment.lo && prev.step == segment.step &&
+				prev.to+prev.step*(segment.lo-prev.lo) == segment.to {
+				prev.hi = segment.hi
+				continue
+			}
+		}
+		segments = append(segments, segment)
+	}
+
+	return segments
 }
 
 func (tr *Translator) addRune(from, to rune, singleRunes []rune) []rune {
@@ -242,15 +374,15 @@ func (tr *Translator) addRuneRange(fromLo, fromHi, toLo, toHi rune, singleRunes 
 }
 
 func nextRuneRange(str string, last rune) (remaining string, start, end rune, rangeStep rune) {
-	rs := []rune(str)
-	i := 0
-
-	for i < len(rs) {
-		r := rs[i]
-		i++
+	// Decode runes in place instead of converting the whole remaining
+	// pattern to []rune on every call, which made compiling a pattern with
+	// many ranges quadratic in the pattern length.
+	for len(str) > 0 {
+		r, size := utf8.DecodeRuneInString(str)
+		str = str[size:]
 
 		if r == '\\' {
-			if i == len(rs) {
+			if len(str) == 0 {
 				// A trailing backslash represents itself.
 				if last == noRune {
 					return "", '\\', noRune, 0
@@ -259,10 +391,10 @@ func nextRuneRange(str string, last rune) (remaining string, start, end rune, ra
 			}
 
 			// The escaped rune is always a normal character, even if it is '-'.
-			r = rs[i]
-			i++
+			r, size = utf8.DecodeRuneInString(str)
+			str = str[size:]
 		} else if r == '-' {
-			if i == len(rs) {
+			if len(str) == 0 {
 				// A trailing dash represents itself.
 				if last == noRune {
 					return "", '-', noRune, 0
@@ -270,10 +402,10 @@ func nextRuneRange(str string, last rune) (remaining string, start, end rune, ra
 				return "", last, '-', 0
 			}
 
-			next, nextEnd := nextLiteralRune(rs, i)
+			next, nextEnd := nextLiteralRune(str)
 			if last == noRune {
 				// A leading dash represents itself.
-				return string(rs[nextEnd:]), '-', next, 0
+				return str[nextEnd:], '-', next, 0
 			}
 
 			start = last
@@ -281,7 +413,7 @@ func nextRuneRange(str string, last rune) (remaining string, start, end rune, ra
 
 			if start == end {
 				// A range whose endpoints are the same is a single rune.
-				return string(rs[nextEnd:]), start, noRune, 0
+				return str[nextEnd:], start, noRune, 0
 			}
 
 			if start < end {
@@ -290,11 +422,11 @@ func nextRuneRange(str string, last rune) (remaining string, start, end rune, ra
 				rangeStep = -1
 			}
 
-			return string(rs[nextEnd:]), start, end, rangeStep
+			return str[nextEnd:], start, end, rangeStep
 		}
 
 		if last != noRune {
-			return string(rs[i:]), last, r, 0
+			return str, last, r, 0
 		}
 
 		last = r
@@ -307,19 +439,21 @@ func nextRuneRange(str string, last rune) (remaining string, start, end rune, ra
 	return "", last, noRune, 0
 }
 
-// nextLiteralRune returns the rune at i after resolving one escape, and the
-// index just after that rune. It is used to find the higher endpoint of a
-// range without consuming it twice.
-func nextLiteralRune(rs []rune, i int) (rune, int) {
-	if i >= len(rs) {
-		return utf8.RuneError, i
+// nextLiteralRune returns the first rune in str after resolving one escape,
+// and the byte index just after that rune. It is used to find the higher
+// endpoint of a range without consuming it twice.
+func nextLiteralRune(str string) (rune, int) {
+	if len(str) == 0 {
+		return utf8.RuneError, 0
 	}
 
-	if rs[i] == '\\' && i+1 < len(rs) {
-		return rs[i+1], i + 2
+	r, size := utf8.DecodeRuneInString(str)
+	if r == '\\' && size < len(str) {
+		r, nextSize := utf8.DecodeRuneInString(str[size:])
+		return r, size + nextSize
 	}
 
-	return rs[i], i + 1
+	return r, size
 }
 
 // Translate str with a from/to pattern pair.
@@ -422,30 +556,18 @@ func (tr *Translator) translateRune(r rune) (result rune, matched, deleted bool)
 		fallthrough
 
 	default:
-		var rrm *runeRangeMap
-		ranges := tr.ranges
+		segments := tr.rangeIndex
+		i := sort.Search(len(segments), func(i int) bool {
+			return segments[i].lo > r
+		}) - 1
 
-		for i := len(ranges) - 1; i >= 0; i-- {
-			rrm = ranges[i]
+		if i >= 0 && r <= segments[i].hi {
+			matched = true
 
-			if rrm.FromLo <= r && r <= rrm.FromHi {
-				matched = true
-
-				if tr.mappedRune >= 0 {
-					result = tr.mappedRune
-					break
-				}
-
-				if rrm.ToLo < rrm.ToHi {
-					result = rrm.ToLo + r - rrm.FromLo
-				} else if rrm.ToLo > rrm.ToHi {
-					// ToHi can be smaller than ToLo if range is from higher to lower.
-					result = rrm.ToLo - r + rrm.FromLo
-				} else {
-					result = rrm.ToLo
-				}
-
-				break
+			if tr.mappedRune >= 0 {
+				result = tr.mappedRune
+			} else {
+				result = segments[i].to + segments[i].step*(r-segments[i].lo)
 			}
 		}
 	}
@@ -486,7 +608,7 @@ func (tr *Translator) HasPattern() bool {
 //     "^a-z" means all characters except 'a' to 'z' inclusive.
 //     A lone '^' complements the empty set and therefore matches every rune;
 //     this is an xstrings extension kept for compatibility.
-//  3. '\' escapes special characters. A trailing '\' represents itself.
+//  3. '\\' escapes special characters. A trailing '\\' represents itself.
 //
 // Normal character represents itself, e.g. "abc" is a set including 'a', 'b' and 'c'.
 //
