@@ -61,6 +61,19 @@ func NewTranslator(from, to string) *Translator {
 	var fromRangeSize, toRangeSize rune
 	var singleRunes []rune
 
+	// Read the next rune or range from the to rune pattern.
+	nextToRange := func(last rune) {
+		to, toStart, toEnd, toRangeStep = nextRuneRange(to, last)
+
+		// A range whose endpoints are the same is read as a single rune without an
+		// end, which also means that the pattern is exhausted. If there is more to
+		// read, keep it as a range that is already at its last rune.
+		if toEnd == noRune && to != "" {
+			toEnd = toStart
+			toRangeStep = 1
+		}
+	}
+
 	// Update the to rune range.
 	updateRange := func() {
 		// No more rune to read in the to rune pattern.
@@ -69,7 +82,7 @@ func NewTranslator(from, to string) *Translator {
 		}
 
 		if toRangeStep == 0 {
-			to, toStart, toEnd, toRangeStep = nextRuneRange(to, toEnd)
+			nextToRange(toEnd)
 			return
 		}
 
@@ -86,7 +99,7 @@ func NewTranslator(from, to string) *Translator {
 		}
 
 		// Both start and end are used. Read two more runes from the to pattern.
-		to, toStart, toEnd, toRangeStep = nextRuneRange(to, noRune)
+		nextToRange(noRune)
 	}
 
 	if deletion {
@@ -104,7 +117,7 @@ func NewTranslator(from, to string) *Translator {
 
 			toEnd = noRune
 		} else {
-			to, toStart, toEnd, toRangeStep = nextRuneRange(to, noRune)
+			nextToRange(noRune)
 		}
 	}
 
