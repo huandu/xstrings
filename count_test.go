@@ -168,3 +168,27 @@ func TestRuneWidthControlCodes(t *testing.T) {
 		t.Errorf("RuneWidth(U+00A0) = %d, want 1", got)
 	}
 }
+
+func TestLatin1WordLetters(t *testing.T) {
+	for r := rune(0); r <= unicode.MaxLatin1; r++ {
+		want := unicode.IsLetter(r) && !unicode.Is(unicode.Han, r)
+		if got := isAlphabet(r); got != want {
+			t.Errorf("isAlphabet(%U) = %v, want %v", r, got, want)
+		}
+	}
+}
+
+func BenchmarkWordCount(b *testing.B) {
+	for _, tc := range []struct{ name, text string }{
+		{"English", "It's a five-minute walk to the station. Take the next train to the city center, then change at Park Road."},
+		{"Mixed", "Café des Arts, 12 rue de l'Église. 東京駅から徒歩5分。 Open Monday-Friday, 9 am to 5 pm."},
+		{"Han", "春眠不觉晓，处处闻啼鸟。夜来风雨声，花落知多少。"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.SetBytes(int64(len(tc.text)))
+			for i := 0; i < b.N; i++ {
+				WordCount(tc.text)
+			}
+		})
+	}
+}
