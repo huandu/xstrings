@@ -466,28 +466,53 @@ func toLower(buf *stringBuilder, wt wordType, str string, connector rune) {
 //
 // SwapCase is not an involution for cased digraphs: ǅ → ǆ → Ǆ → ǆ.
 func SwapCase(str string) string {
-	var r rune
-	var size int
+	var buf stringBuilder
+	start := 0
 
-	buf := &stringBuilder{}
-
-	for len(str) > 0 {
-		r, size = utf8.DecodeRuneInString(str)
+	for i, r := range str {
+		var mapped rune
 
 		switch {
+		case 'a' <= r && r <= 'z':
+			mapped = r - 'a' + 'A'
+
+		case 'A' <= r && r <= 'Z':
+			mapped = r - 'A' + 'a'
+
+		case r < utf8.RuneSelf:
+			continue
+
 		case isCapitalizedRune(r):
-			buf.WriteRune(unicode.ToLower(r))
+			mapped = unicode.ToLower(r)
 
 		case unicode.IsLower(r):
-			buf.WriteRune(unicode.ToUpper(r))
+			mapped = unicode.ToUpper(r)
 
 		default:
-			buf.WriteString(str[:size])
+			continue
 		}
 
-		str = str[size:]
+		if mapped == r {
+			continue
+		}
+
+		if start == 0 {
+			buf.Grow(len(str))
+		}
+
+		// Copy untouched spans verbatim, including any invalid UTF-8 bytes.
+		if start < i {
+			buf.WriteString(str[start:i])
+		}
+		buf.WriteRune(mapped)
+		start = i + utf8.RuneLen(r)
 	}
 
+	if start == 0 {
+		return str
+	}
+
+	buf.WriteString(str[start:])
 	return buf.String()
 }
 

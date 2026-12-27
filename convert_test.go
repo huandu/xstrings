@@ -215,6 +215,25 @@ func TestToPascalCase(t *testing.T) {
 	})
 }
 
+func BenchmarkSwapCase(b *testing.B) {
+	for _, tc := range []struct {
+		name, input string
+	}{
+		{"short", "SwapCase"},
+		{"unchanged", strings.Repeat("中文 12345! ", 80)},
+		{"mixed", strings.Repeat("Go ǅ 中文 42 ", 80)},
+		{"ascii", strings.Repeat("UpperLower", 100)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(tc.input)))
+			for i := 0; i < b.N; i++ {
+				SwapCase(tc.input)
+			}
+		})
+	}
+}
+
 func TestSwapCase(t *testing.T) {
 	runTestCases(t, SwapCase, _M{
 		"swapCase": "SWAPcASE",
@@ -245,6 +264,8 @@ func TestSwapCase(t *testing.T) {
 		"A\xff\xfeb":    "a\xff\xfeB",
 		"A\xe2\x82":     "a\xe2\x82",
 		"İ\xffλ\uFFFD中": "i\xffΛ\uFFFD中",
+		"中ß\xffİ--ǆ☃":   "中ß\xffi--Ǆ☃",
+		"123中ß\xfe":     "123中ß\xfe",
 	})
 }
 
