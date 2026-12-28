@@ -174,3 +174,71 @@ func TestCenter(t *testing.T) {
 		sep("a", "4", "x\xffy"): "xax\xff",
 	})
 }
+
+func TestJustifyOverflowPanic(t *testing.T) {
+	funcs := []struct {
+		name string
+		fn   func(string, int, string) string
+	}{
+		{"LeftJustify", LeftJustify},
+		{"RightJustify", RightJustify},
+		{"Center", Center},
+	}
+
+	checkPanic := func(name string, fn func()) {
+		t.Helper()
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Errorf("%s did not panic", name)
+			} else if r != "xstrings: padding length causes overflow" {
+				t.Errorf("%s panicked with %v, want overflow message", name, r)
+			}
+		}()
+		fn()
+	}
+
+	for _, f := range funcs {
+		for _, pad := range []string{"x", "ab", "中文"} {
+			checkPanic(f.name+"(maxInt)", func() { _ = f.fn("a", maxInt, pad) })
+			checkPanic(f.name+"(long str, maxInt)", func() { _ = f.fn(strings.Repeat("a", 5), maxInt, pad) })
+		}
+	}
+
+	// Both overflow branches in growPadBuffer.
+	checkPanic("growPadBuffer strLen overflow", func() {
+		var b stringBuilder
+		growPadBuffer(&b, maxInt, 1, 1, 1)
+	})
+	checkPanic("growPadBuffer repeats overflow", func() {
+		var b stringBuilder
+		growPadBuffer(&b, 0, 2, 1, maxInt)
+	})
+}
+
+func TestJustifyLargeLength(t *testing.T) {
+	// A length far above bufferMaxInitGrowSize exercises the capped initial
+	// Grow without overflowing the size calculation.
+	const length = 100000
+	pad := "ab"
+	padPart := strings.Repeat(pad, (length-1)/2) + "a"
+	wantRight := padPart + "a"
+	wantLeft := "a" + padPart
+	if got := RightJustify("a", length, pad); got != wantRight {
+		t.Errorf("RightJustify(\"a\", %d, %q) length = %d, want %d", length, pad, Len(got), Len(wantRight))
+	}
+	if got := LeftJustify("a", length, pad); got != wantLeft {
+		t.Errorf("LeftJustify(\"a\", %d, %q) length = %d, want %d", length, pad, Len(got), Len(wantLeft))
+	}
+
+	// A multi-byte pad with one rune needs 3x as many bytes as runes.
+	wantCenter := strings.Repeat("中", (length-1)/2) + "a" + strings.Repeat("中", length/2)
+	got := Center("a", length, "中")
+	if got != wantCenter {
+		t.Errorf("Center(\"a\", %d, \"中\") = %q, want %q", length, got, wantCenter)
+	}
+	if wantBytes := 1 + (length-1)*3; Len(got) != length || len(got) != wantBytes {
+		t.Errorf("Center(\"a\", %d, \"中\") length = %d runes / %d bytes, want %d runes / %d bytes",
+			length, Len(got), len(got), length, wantBytes)
+	}
+}
