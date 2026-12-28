@@ -213,3 +213,21 @@ func BenchmarkWordCount(b *testing.B) {
 		})
 	}
 }
+
+func TestRuneWidthFormatCharacters(t *testing.T) {
+	// Unicode format characters (General_Category=Cf) such as the zero
+	// width space, ZWNJ, ZWJ, word joiner and BOM have no visible glyph
+	// of their own, so they must not advance the column. The soft hyphen
+	// is the exception: it can render as a hyphen, so it keeps width 1.
+	for _, r := range []rune{'\u200b', '\u200c', '\u200d', '\u200e', '\u200f', '\u2060', '\ufeff'} {
+		if got := RuneWidth(r); got != 0 {
+			t.Errorf("RuneWidth(%U) = %d, want 0", r, got)
+		}
+	}
+	if got := Width("a\u200db"); got != 2 {
+		t.Errorf("Width(a+ZWJ+b) = %d, want 2", got)
+	}
+	if got := RuneWidth('\u00ad'); got != 1 {
+		t.Errorf("RuneWidth(U+00AD soft hyphen) = %d, want 1", got)
+	}
+}

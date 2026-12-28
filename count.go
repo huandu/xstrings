@@ -82,6 +82,10 @@ const (
 //   - Unicode control codes (General_Category=Cc: C0, DEL and C1) have no
 //     visible glyph and therefore zero width. PHP's mb_strwidth reports
 //     width 1 for DEL and C1.
+//   - Unicode format characters (General_Category=Cf: zero width space,
+//     ZWNJ, ZWJ, bidi controls, word joiner, BOM, ...) likewise have no
+//     visible glyph and zero width, except the soft hyphen (U+00AD),
+//     which can render as a hyphen and keeps width 1.
 //   - The Unicode replacement character (utf8.RuneError) has zero width.
 //   - Values that are not valid Unicode scalar values (negative runes,
 //     UTF-16 surrogates and runes above unicode.MaxRune) have zero width.
@@ -90,7 +94,7 @@ const (
 // U+2018 (2 here, 1 in PHP), are kept for backward compatibility.
 func RuneWidth(r rune) int {
 	switch {
-	case !utf8.ValidRune(r) || r == utf8.RuneError || unicode.IsControl(r):
+	case !utf8.ValidRune(r) || r == utf8.RuneError || unicode.IsControl(r) || (r != '\u00ad' && unicode.Is(unicode.Cf, r)):
 		// Invalid runes, control codes and the replacement character
 		// have no visible glyph.
 		return 0
