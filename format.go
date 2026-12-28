@@ -4,10 +4,9 @@
 package xstrings
 
 import (
+	"math"
 	"unicode/utf8"
 )
-
-const maxInt = int(^uint(0) >> 1)
 
 // ExpandTabs can expand tabs ('\t') rune in str to one or more spaces dpending on
 // current column and tabSize.
@@ -164,7 +163,7 @@ func growPadBuffer(output *stringBuilder, strLen, padLen, padRuneLen, remains in
 
 	// Upper bound of the result size: strLen + repeats*padLen + padLen, where
 	// the last padLen covers the partial runes of pad (at most padLen-1 bytes).
-	if padLen > maxInt-strLen || (repeats > 0 && padLen > (maxInt-strLen-padLen)/repeats) {
+	if padLen > math.MaxInt-strLen || (repeats > 0 && padLen > (math.MaxInt-strLen-padLen)/repeats) {
 		panic("xstrings: padding length causes overflow")
 	}
 
