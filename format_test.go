@@ -4,7 +4,6 @@
 package xstrings
 
 import (
-	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -201,19 +200,19 @@ func TestJustifyOverflowPanic(t *testing.T) {
 
 	for _, f := range funcs {
 		for _, pad := range []string{"x", "ab", "中文"} {
-			checkPanic(f.name+"(math.MaxInt)", func() { _ = f.fn("a", math.MaxInt, pad) })
-			checkPanic(f.name+"(long str, math.MaxInt)", func() { _ = f.fn(strings.Repeat("a", 5), math.MaxInt, pad) })
+			checkPanic(f.name+"(maxInt)", func() { _ = f.fn("a", maxInt, pad) })
+			checkPanic(f.name+"(long str, maxInt)", func() { _ = f.fn(strings.Repeat("a", 5), maxInt, pad) })
 		}
 	}
 
 	// Both overflow branches in growPadBuffer.
 	checkPanic("growPadBuffer strLen overflow", func() {
 		var b stringBuilder
-		growPadBuffer(&b, math.MaxInt, 1, 1, 1)
+		growPadBuffer(&b, maxInt, 1, 1, 1)
 	})
 	checkPanic("growPadBuffer repeats overflow", func() {
 		var b stringBuilder
-		growPadBuffer(&b, 0, 2, 1, math.MaxInt)
+		growPadBuffer(&b, 0, 2, 1, maxInt)
 	})
 }
 
