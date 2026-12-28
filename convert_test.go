@@ -403,6 +403,9 @@ func TestShuffleSource(t *testing.T) {
 		"尝试中文怎么样":     "怎试么中样尝文",
 		"zh英文hun排":    "zuhh文n英排",
 
+		// The test source swaps the first two of these three units.
+		"\x80\xc3!": "À!",
+
 		"a": "a",
 		"中": "中",
 	})

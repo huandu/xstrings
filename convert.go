@@ -563,9 +563,9 @@ func FirstRuneToLower(str string) string {
 	return buf.String()
 }
 
-// Shuffle randomizes runes in a string and returns the result.
-// Invalid UTF-8 bytes are shuffled as single-byte units and kept unchanged.
-// It uses default random source in `math/rand`.
+// Shuffle randomizes the order of the runes in str using the default
+// source in math/rand. Each invalid UTF-8 byte is shuffled as a separate
+// unit. The bytes can form a valid rune in their new order.
 func Shuffle(str string) string {
 	if str == "" {
 		return str
@@ -592,8 +592,8 @@ func Shuffle(str string) string {
 	return buf.String()
 }
 
-// ShuffleSource randomizes runes in a string with given random source.
-// Invalid UTF-8 bytes are shuffled as single-byte units and kept unchanged.
+// ShuffleSource shuffles the runes in str using src. As with Shuffle,
+// reordered invalid UTF-8 bytes can form a valid rune.
 func ShuffleSource(str string, src rand.Source) string {
 	if str == "" {
 		return str

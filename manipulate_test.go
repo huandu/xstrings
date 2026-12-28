@@ -20,8 +20,11 @@ func TestReverse(t *testing.T) {
 		"aba": "aba",
 		"😀a":  "a😀",
 
-		// Invalid bytes are reversed byte by byte and kept as is.
-		"a\xffb": "b\xffa",
+		// Reordering invalid bytes can form a valid rune.
+		"a\xffb":     "b\xffa",
+		"\x80\xc3":   "À",
+		"À":          "À",
+		"a\x80\xc3b": "bÀa",
 	})
 }
 
