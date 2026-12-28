@@ -623,6 +623,10 @@ func TestTranslatorOverlappingRanges(t *testing.T) {
 		{"later single rune overrides earlier range", "almz", "a-zm", "A-Z1", "AL1Z"},
 		{"later range overrides earlier single rune", "almz", "ma-z", "1A-Z", "ALMZ"},
 		{"descending to range", "abc", "a-c", "z-x", "zyx"},
+		{"adjacent ranges with continuous mapping", "abcdef", "a-cd-f", "A-CD-F", "ABCDEF"},
+		// Nested ranges whose later ranges end first, plus an earlier
+		// range that starts after the others.
+		{"nested ranges ending in reverse order", "abcdefghijklmnopqrstuvwxyz", "f-zb-yc-xd-we-v", "A-UA-XA-VA-TA-R", "aAAAABCDEFGHIJKLMNOPQRTVXU"},
 		{"reverted ranges", "abcxyz", "^a-c", "*", "abc***"},
 		{"deletion ranges", "abcxyz", "a-c", "", "xyz"},
 	}
