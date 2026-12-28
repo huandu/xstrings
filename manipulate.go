@@ -8,7 +8,9 @@ import (
 	"unicode/utf8"
 )
 
-// Reverse a utf8 encoded string.
+// Reverse reverses the runes in str, treating each invalid UTF-8 byte as a
+// separate unit. Reordered bytes can form a valid rune, so reversing twice
+// may not restore the original string if it contains invalid UTF-8.
 func Reverse(str string) string {
 	var size int
 
