@@ -597,23 +597,101 @@ func TestNextLiteralRune(t *testing.T) {
 	cases := []struct {
 		name  string
 		str   string
-		i     int
 		want  rune
 		nextI int
 	}{
-		{"out of range", "ab", 2, utf8.RuneError, 2},
-		{"escaped rune", `a\b`, 1, 'b', 3},
-		{"ordinary rune", "ab", 0, 'a', 1},
-		{"trailing backslash", `a\`, 1, '\\', 2},
+		{"empty", "", utf8.RuneError, 0},
+		{"escaped rune", `\b`, 'b', 2},
+		{"ordinary rune", "ab", 'a', 1},
+		{"trailing backslash", `\`, '\\', 1},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, nextI := nextLiteralRune([]rune(c.str), c.i)
+			got, nextI := nextLiteralRune(c.str)
 			if got != c.want || nextI != c.nextI {
-				t.Errorf("nextLiteralRune(%q, %d) = (%U, %d), want (%U, %d)",
-					c.str, c.i, got, nextI, c.want, c.nextI)
+				t.Errorf("nextLiteralRune(%q) = (%U, %d), want (%U, %d)",
+					c.str, got, nextI, c.want, c.nextI)
 			}
 		})
+	}
+}
+
+func TestTranslatorOverlappingRanges(t *testing.T) {
+	cases := []struct {
+		name string
+		str  string
+		from string
+		to   string
+		want string
+	}{
+		{"later range overrides earlier range", "amnopz", "a-zm-p", "A-Z1-4", "A1234Z"},
+		{"later single rune overrides earlier range", "almz", "a-zm", "A-Z1", "AL1Z"},
+		{"later range overrides earlier single rune", "almz", "ma-z", "1A-Z", "ALMZ"},
+		{"descending to range", "abc", "a-c", "z-x", "zyx"},
+		{"adjacent ranges with continuous mapping", "abcdef", "a-cd-f", "A-CD-F", "ABCDEF"},
+		// Nested ranges whose later ranges end first, plus an earlier
+		// range that starts after the others.
+		{"nested ranges ending in reverse order", "abcdefghijklmnopqrstuvwxyz", "f-zb-yc-xd-we-v", "A-UA-XA-VA-TA-R", "aAAAABCDEFGHIJKLMNOPQRTVXU"},
+		{"reverted ranges", "abcxyz", "^a-c", "*", "abc***"},
+		{"deletion ranges", "abcxyz", "a-c", "", "xyz"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Translate(c.str, c.from, c.to); got != c.want {
+				t.Errorf("Translate(%q, %q, %q) = %q, want %q", c.str, c.from, c.to, got, c.want)
+			}
+		})
+	}
+}
+
+func manyRangePatterns(n int) (from, to string) {
+	var fromBuilder, toBuilder strings.Builder
+
+	for i := 0; i < n; i++ {
+		lo := rune(0x10000 + i*4)
+		hi := lo + 1
+		fromBuilder.WriteRune(lo)
+		fromBuilder.WriteByte('-')
+		fromBuilder.WriteRune(hi)
+		toBuilder.WriteRune(lo + 0x4000)
+		toBuilder.WriteByte('-')
+		toBuilder.WriteRune(hi + 0x4000)
+	}
+
+	return fromBuilder.String(), toBuilder.String()
+}
+
+func TestTranslatorManyRanges(t *testing.T) {
+	const n = 4096
+	from, to := manyRangePatterns(n)
+	tr := NewTranslator(from, to)
+
+	first := rune(0x10000)
+	middle := rune(0x10000 + (n/2)*4)
+	last := rune(0x10000 + (n-1)*4 + 1)
+	miss := first + 2
+	input := string([]rune{first, middle, last, miss, 'a'})
+	want := string([]rune{first + 0x4000, middle + 0x4000, last + 0x4000, miss, 'a'})
+
+	if got := tr.Translate(input); got != want {
+		t.Errorf("Translate(%q) = %q, want %q", input, got, want)
+	}
+}
+
+func BenchmarkTranslatorManyRanges(b *testing.B) {
+	from, to := manyRangePatterns(20000)
+	tr := NewTranslator(from, to)
+
+	// Runes that miss every range used to scan all ranges for each rune.
+	input := strings.Repeat(string(rune(0x10002)), 20000)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if got := tr.Translate(input); got != input {
+			b.Fatalf("Translate(%q) = %q, want unchanged input", input, got)
+		}
 	}
 }
