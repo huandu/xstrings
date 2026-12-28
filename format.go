@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 )
 
+const maxInt = int(^uint(0) >> 1)
+
 // ExpandTabs can expand tabs ('\t') rune in str to one or more spaces dpending on
 // current column and tabSize.
 // The column number is reset to zero after each newline ('\n') occurring in the str.
@@ -73,6 +75,7 @@ func ExpandTabs(str string, tabSize int) string {
 // If str's rune length is larger than length, str itself will be returned.
 //
 // If pad is an empty string, str will be returned.
+// It panics if the padded result would overflow int.
 //
 // Samples:
 //
@@ -90,7 +93,7 @@ func LeftJustify(str string, length int, pad string) string {
 	padLen := Len(pad)
 
 	output := &stringBuilder{}
-	output.Grow(len(str) + (remains/padLen+1)*len(pad))
+	growPadBuffer(output, len(str), len(pad), padLen, remains)
 	output.WriteString(str)
 	writePadString(output, pad, padLen, remains)
 	return output.String()
@@ -100,6 +103,7 @@ func LeftJustify(str string, length int, pad string) string {
 // If str's rune length is larger than length, str itself will be returned.
 //
 // If pad is an empty string, str will be returned.
+// It panics if the padded result would overflow int.
 //
 // Samples:
 //
@@ -117,7 +121,7 @@ func RightJustify(str string, length int, pad string) string {
 	padLen := Len(pad)
 
 	output := &stringBuilder{}
-	output.Grow(len(str) + (remains/padLen+1)*len(pad))
+	growPadBuffer(output, len(str), len(pad), padLen, remains)
 	writePadString(output, pad, padLen, remains)
 	output.WriteString(str)
 	return output.String()
@@ -127,6 +131,7 @@ func RightJustify(str string, length int, pad string) string {
 // If str's rune length is larger than length, str itself will be returned.
 //
 // If pad is an empty string, str will be returned.
+// It panics if the padded result would overflow int.
 //
 // Samples:
 //
@@ -144,11 +149,30 @@ func Center(str string, length int, pad string) string {
 	padLen := Len(pad)
 
 	output := &stringBuilder{}
-	output.Grow(len(str) + (remains/padLen+1)*len(pad))
+	growPadBuffer(output, len(str), len(pad), padLen, remains)
 	writePadString(output, pad, padLen, remains/2)
 	output.WriteString(str)
 	writePadString(output, pad, padLen, (remains+1)/2)
 	return output.String()
+}
+
+// growPadBuffer checks that the padded result fits in an int and reserves a
+// bounded initial capacity. An unchecked (remains/padLen+1)*len(pad) can wrap
+// around and make strings.Builder.Grow panic with "negative count".
+func growPadBuffer(output *stringBuilder, strLen, padLen, padRuneLen, remains int) {
+	repeats := remains / padRuneLen
+
+	// Upper bound of the result size: strLen + repeats*padLen + padLen, where
+	// the last padLen covers the partial runes of pad (at most padLen-1 bytes).
+	if padLen > maxInt-strLen || (repeats > 0 && padLen > (maxInt-strLen-padLen)/repeats) {
+		panic("xstrings: padding length causes overflow")
+	}
+
+	size := strLen + repeats*padLen + padLen
+	if size > bufferMaxInitGrowSize {
+		size = bufferMaxInitGrowSize
+	}
+	output.Grow(size)
 }
 
 func writePadString(output *stringBuilder, pad string, padLen, remains int) {
