@@ -168,3 +168,24 @@ func TestRuneWidthControlCodes(t *testing.T) {
 		t.Errorf("RuneWidth(U+00A0) = %d, want 1", got)
 	}
 }
+
+func TestRuneWidthInvalidRunes(t *testing.T) {
+	// Values that are not valid Unicode scalar values have no glyph and
+	// therefore zero width, like control codes and utf8.RuneError.
+	for _, r := range []rune{-100, -1, 0xD800, 0xDBFF, 0xDC00, 0xDFFF, unicode.MaxRune + 1} {
+		if got := RuneWidth(r); got != 0 {
+			t.Errorf("RuneWidth(%d) = %d, want 0", r, got)
+		}
+	}
+
+	// Valid runes next to the invalid ranges keep their width.
+	if got := RuneWidth(0xD7FF); got != 2 {
+		t.Errorf("RuneWidth(U+D7FF) = %d, want 2", got)
+	}
+	if got := RuneWidth(0xE000); got != 2 {
+		t.Errorf("RuneWidth(U+E000) = %d, want 2", got)
+	}
+	if got := RuneWidth(unicode.MaxRune); got != 2 {
+		t.Errorf("RuneWidth(unicode.MaxRune) = %d, want 2", got)
+	}
+}
