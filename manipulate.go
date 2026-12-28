@@ -38,7 +38,7 @@ func Reverse(str string) string {
 //
 // Otherwise, Slice will panic as out of range.
 func Slice(str string, start, end int) string {
-	var size, startPos, endPos int
+	var startPos, endPos int
 
 	origin := str
 
@@ -50,33 +50,42 @@ func Slice(str string, start, end int) string {
 		end -= start
 	}
 
-	for start > 0 && len(str) > 0 {
-		_, size = utf8.DecodeRuneInString(str)
+	pos := -1
+	for i := range str {
+		if start == 0 {
+			pos = i
+			break
+		}
 		start--
-		startPos += size
-		str = str[size:]
 	}
-
 	if start > 0 {
 		panic("out of range")
 	}
+	if pos < 0 {
+		pos = len(str)
+	}
+	startPos = pos
 
 	if end < 0 {
 		return origin[startPos:]
 	}
 
-	endPos = startPos
-
-	for end > 0 && len(str) > 0 {
-		_, size = utf8.DecodeRuneInString(str)
+	str = str[startPos:]
+	pos = -1
+	for i := range str {
+		if end == 0 {
+			pos = i
+			break
+		}
 		end--
-		endPos += size
-		str = str[size:]
 	}
-
-	if len(str) == 0 && (start > 0 || end > 0) {
+	if end > 0 {
 		panic("out of range")
 	}
+	if pos < 0 {
+		pos = len(str)
+	}
+	endPos = startPos + pos
 
 	return origin[startPos:endPos]
 }

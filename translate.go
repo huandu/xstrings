@@ -121,11 +121,8 @@ func NewTranslator(from, to string) *Translator {
 	} else {
 		// If from pattern is reverted, only the last rune in the to pattern will be used.
 		if reverted {
-			var size int
-
-			for len(to) > 0 {
-				toStart, size = utf8.DecodeRuneInString(to)
-				to = to[size:]
+			for _, r := range to {
+				toStart = r
 			}
 
 			toEnd = noRune
@@ -679,18 +676,11 @@ func Count(str, pattern string) int {
 		return 0
 	}
 
-	var r rune
-	var size int
-	var matched bool
-
 	tr := NewTranslator(pattern, "")
 	cnt := 0
 
-	for len(str) > 0 {
-		r, size = utf8.DecodeRuneInString(str)
-		str = str[size:]
-
-		if _, matched = tr.TranslateRune(r); matched {
+	for _, r := range str {
+		if _, matched := tr.TranslateRune(r); matched {
 			cnt++
 		}
 	}
