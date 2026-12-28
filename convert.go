@@ -412,30 +412,25 @@ func nextWord(str string) (wt wordType, word, remaining string) {
 }
 
 func nextValidRune(str string, prev rune) (r rune, size int) {
-	var sz int
+	for i, ch := range str {
+		if ch != utf8.RuneError {
+			size = i + utf8.RuneLen(ch)
+			rem := str[size:]
 
-	for len(str) > 0 {
-		r, sz = utf8.DecodeRuneInString(str)
-		size += sz
-		str = str[sz:]
-
-		if r != utf8.RuneError {
 			// Include combining marks in the base rune's size so a word
 			// boundary never separates a letter from its accents.
-			for len(str) > 0 && str[0] >= utf8.RuneSelf {
-				mark, n := utf8.DecodeRuneInString(str)
+			for j, mark := range rem {
 				if !unicode.IsMark(mark) {
-					break
+					size += j
+					return ch, size
 				}
-				size += n
-				str = str[n:]
 			}
-			return
+			size += len(rem)
+			return ch, size
 		}
 	}
 
-	r = prev
-	return
+	return prev, len(str)
 }
 
 func toLower(buf *stringBuilder, wt wordType, str string, connector rune) {

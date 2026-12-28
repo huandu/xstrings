@@ -56,13 +56,9 @@ func isAlphabet(r rune) bool {
 // standard for control codes: all Unicode control codes have zero width.
 // See RuneWidth for details on the differences from PHP.
 func Width(str string) int {
-	var r rune
-	var size, n int
-
-	for len(str) > 0 {
-		r, size = utf8.DecodeRuneInString(str)
+	n := 0
+	for _, r := range str {
 		n += RuneWidth(r)
-		str = str[size:]
 	}
 
 	return n
