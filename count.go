@@ -3,6 +3,8 @@
 
 package xstrings
 
+//go:generate go run ./internal/genwidth
+
 import (
 	"unicode"
 	"unicode/utf8"
@@ -48,13 +50,11 @@ func isAlphabet(r rune) bool {
 	return unicode.IsLetter(r) && (r <= unicode.MaxLatin1 || !unicode.Is(unicode.Han, r))
 }
 
-// Width returns string width in monotype font.
-// Multi-byte characters are usually twice the width of single byte characters.
+// Width returns the display width of str in a monospaced terminal, in cells.
 //
-// The width table is derived from `mb_strwidth` in PHP
-// (http://php.net/manual/en/function.mb-strwidth.php), but follows the Unicode
-// standard for control codes: all Unicode control codes have zero width.
-// See RuneWidth for details on the differences from PHP.
+// It is the sum of RuneWidth over all runes in str. It does not perform
+// grapheme cluster segmentation, so multi-rune sequences such as emoji ZWJ
+// sequences or variation selectors are measured rune by rune.
 func Width(str string) int {
 	n := 0
 	for _, r := range str {
@@ -64,47 +64,45 @@ func Width(str string) int {
 	return n
 }
 
-// Boundaries of the mb_strwidth-derived width table used by RuneWidth.
-const (
-	wideStart      = '\u2000' // start of the double-width range
-	halfwidthStart = '\uFF61' // start of the halfwidth range (Halfwidth Katakana)
-	wideResume     = '\uFFA0' // end of the halfwidth range; double-width resumes here
-)
-
-// RuneWidth returns character width in monotype font.
-// Multi-byte characters are usually twice the width of single byte characters.
+// RuneWidth returns the display width of r in a monospaced terminal, in cells.
 //
-// The width table is derived from `mb_strwidth` in PHP
-// (http://php.net/manual/en/function.mb-strwidth.php), but follows the Unicode
-// standard for control codes and thus differs slightly from PHP, where the
-// Unicode-based behavior is more correct:
+// The width tables are generated from Python's wcwidth package
+// (https://github.com/jquast/wcwidth, Unicode 18.0), which derives them from
+// Unicode's Default_Ignorable_Code_Point, Grapheme_Extend, General_Category
+// and East_Asian_Width properties. Fonts and terminal emulators may differ.
 //
-//   - Unicode control codes (General_Category=Cc: C0, DEL and C1) have no
-//     visible glyph and therefore zero width. PHP's mb_strwidth reports
-//     width 1 for DEL and C1.
-//   - The Unicode replacement character (utf8.RuneError) has zero width.
-//   - Values that are not valid Unicode scalar values (negative runes,
-//     UTF-16 surrogates and runes above unicode.MaxRune) have zero width.
+// RuneWidth returns 0 for values that are not valid Unicode scalar values,
+// C0/C1 control codes, default-ignorable code points, combining marks and
+// other characters in the wcwidth zero-width table; 2 for East Asian Wide or
+// Fullwidth characters and regional indicators; and 1 for everything else,
+// including East Asian Ambiguous characters.
 //
-// Other differences from PHP, such as ambiguous-width characters like
-// U+2018 (2 here, 1 in PHP), are kept for backward compatibility.
+// Unlike POSIX wcwidth(), invalid scalar values and control codes return 0
+// instead of -1 so that Width and ExpandTabs never produce negative column
+// counts. U+00AD SOFT HYPHEN and the 13 Prepended_Concatenation_Mark format
+// characters keep width 1, as required by the Unicode standard.
 func RuneWidth(r rune) int {
-	switch {
-	case !utf8.ValidRune(r) || r == utf8.RuneError || unicode.IsControl(r):
-		// Invalid runes, control codes and the replacement character
-		// have no visible glyph.
+	if !utf8.ValidRune(r) {
 		return 0
+	}
 
-	case r < wideStart:
+	// Fast path for printable ASCII.
+	if 0x20 <= r && r < 0x7f {
 		return 1
+	}
 
-	case r < halfwidthStart:
-		return 2
+	// POSIX wcwidth() returns -1 for C0/C1 control codes; xstrings uses 0.
+	if r < 0x20 || (0x7f <= r && r < 0xa0) {
+		return 0
+	}
 
-	case r < wideResume:
-		return 1
+	if inWidthRanges(r, zeroWidthRanges) {
+		return 0
+	}
 
-	default:
+	if inWidthRanges(r, wideEastAsianRanges) {
 		return 2
 	}
+
+	return 1
 }

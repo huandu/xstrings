@@ -48,7 +48,7 @@ _Keep this table sorted by Function in ascending order._
 | [Partition](https://godoc.org/github.com/huandu/xstrings#Partition)               | `str.partition` in Python; `String#partition` in Ruby                           | [#10](https://github.com/huandu/xstrings/issues/10) |
 | [Reverse](https://godoc.org/github.com/huandu/xstrings#Reverse)                   | `String#reverse` in Ruby; `strrev` in PHP; `reverse` in Perl                    | [#7](https://github.com/huandu/xstrings/issues/7)   |
 | [RightJustify](https://godoc.org/github.com/huandu/xstrings#RightJustify)         | `str.rjust` in Python; `String#rjust` in Ruby                                   | [#29](https://github.com/huandu/xstrings/issues/29) |
-| [RuneWidth](https://godoc.org/github.com/huandu/xstrings#RuneWidth)               | -                                                                               | [#27](https://github.com/huandu/xstrings/issues/27) |
+| [RuneWidth](https://godoc.org/github.com/huandu/xstrings#RuneWidth)               | `wcwidth.wcwidth` in Python                                                     | [#27](https://github.com/huandu/xstrings/issues/27) |
 | [Scrub](https://godoc.org/github.com/huandu/xstrings#Scrub)                       | `String#scrub` in Ruby                                                          | [#20](https://github.com/huandu/xstrings/issues/20) |
 | [Shuffle](https://godoc.org/github.com/huandu/xstrings#Shuffle)                     | `str_shuffle` in PHP                                                             | [#13](https://github.com/huandu/xstrings/issues/13) |
 | [ShuffleSource](https://godoc.org/github.com/huandu/xstrings#ShuffleSource)         | `str_shuffle` in PHP                                                             | [#13](https://github.com/huandu/xstrings/issues/13) |
@@ -61,11 +61,11 @@ _Keep this table sorted by Function in ascending order._
 | [ToPascalCase](https://godoc.org/github.com/huandu/xstrings#ToPascalCase)         | -                                                                               | [#1](https://github.com/huandu/xstrings/issues/1)   |
 | [ToSnakeCase](https://godoc.org/github.com/huandu/xstrings#ToSnakeCase)           | `String#underscore` in RoR                                                      | [#1](https://github.com/huandu/xstrings/issues/1)   |
 | [Translate](https://godoc.org/github.com/huandu/xstrings#Translate)               | `str.translate` in Python; `String#tr` in Ruby; `strtr` in PHP; `tr///` in Perl | [#21](https://github.com/huandu/xstrings/issues/21) |
-| [Width](https://godoc.org/github.com/huandu/xstrings#Width)                       | `mb_strwidth` in PHP                                                            | [#26](https://github.com/huandu/xstrings/issues/26) |
+| [Width](https://godoc.org/github.com/huandu/xstrings#Width)                       | `wcwidth.wcswidth` in Python                                                    | [#26](https://github.com/huandu/xstrings/issues/26) |
 | [WordCount](https://godoc.org/github.com/huandu/xstrings#WordCount)               | `str_word_count` in PHP                                                         | [#14](https://github.com/huandu/xstrings/issues/14) |
 | [WordSplit](https://godoc.org/github.com/huandu/xstrings#WordSplit)               | -                                                                               | [#14](https://github.com/huandu/xstrings/issues/14) |
 
-Note: `Width` and `RuneWidth` derive their width table from PHP's `mb_strwidth`, but follow the Unicode standard for control codes: all Unicode control codes (`General_Category=Cc`) have zero width, whereas PHP's `mb_strwidth` reports width 1 for DEL and C1. The Unicode-based behavior is more correct. See the `RuneWidth` documentation for details.
+Note: `Width` and `RuneWidth` follow Python's `wcwidth` (Unicode 18.0) for monospaced terminal cell width. See the `RuneWidth` documentation for details on zero-width characters and the differences from POSIX `wcwidth()`.
 
 ### Package `strings` functions
 
