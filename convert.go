@@ -652,86 +652,82 @@ func Successor(str string) string {
 		return str
 	}
 
-	var r rune
-	carry := ' '
-	runes, units := splitRuneUnits(str)
-	l := len(runes)
-	lastAlphanumeric := l
+	// Only ASCII letters and digits participate in a carry. None of
+	// these bytes can occur inside a multibyte UTF-8 sequence.
+	start := len(str)
+	var end int
+	var carry byte
 	lastKind := invalidRuneKind
-	skippedRune := false
 
-	for i := l - 1; i >= 0; i-- {
-		r = runes[i]
-
-		// A carry is not passed over a rune of another kind (letter vs. number)
-		// once at least one non-alphanumeric rune is skipped on the way.
-		// The carry rune is inserted in front of the rune which generated it.
-		if skippedRune && lastKind != invalidRuneKind {
-			if kind := runeKindOf(r); kind != invalidRuneKind && kind != lastKind {
-				break
-			}
+scan:
+	for i := len(str) - 1; i >= 0; i-- {
+		kind := runeKindOf(rune(str[i]))
+		if kind == invalidRuneKind {
+			continue
 		}
 
-		if ('a' <= r && r <= 'y') ||
-			('A' <= r && r <= 'Y') ||
-			('0' <= r && r <= '8') {
-			runes[i]++
-			carry = ' '
-			lastAlphanumeric = i
+		if lastKind == invalidRuneKind {
+			end = i + 1
+		} else if i+1 < start && kind != lastKind {
+			// A carry can cross a gap only between runes of the same kind.
 			break
 		}
 
-		switch r {
+		start, lastKind = i, kind
+		switch str[i] {
 		case 'z':
-			runes[i] = 'a'
 			carry = 'a'
-			lastAlphanumeric = i
-			lastKind = letterRuneKind
-			skippedRune = false
-
 		case 'Z':
-			runes[i] = 'A'
 			carry = 'A'
-			lastAlphanumeric = i
-			lastKind = letterRuneKind
-			skippedRune = false
-
 		case '9':
-			runes[i] = '0'
 			carry = '1'
-			lastAlphanumeric = i
-			lastKind = numberRuneKind
-			skippedRune = false
-
 		default:
-			skippedRune = true
+			carry = 0
+			break scan
 		}
 	}
 
-	// Needs to add one character for carry.
-	if carry != ' ' {
-		buf := &stringBuilder{}
-		buf.Grow(l + 4) // Reserve enough space for write.
-
-		for _, unit := range units[:lastAlphanumeric] {
-			buf.WriteString(unit)
+	if start == len(str) {
+		// No alphanumeric byte. Increment the last rune, leaving a
+		// trailing invalid byte unchanged.
+		r, size := utf8.DecodeLastRuneInString(str)
+		last := len(str) - size
+		if isInvalidByteUnit(r, str[last:]) {
+			return str
 		}
-
-		buf.WriteRune(carry)
-		writeUnits(buf, runes, units, lastAlphanumeric)
-		return buf.String()
+		return str[:last] + string(r+1)
 	}
 
-	// No alphanumeric character. Simply increase last rune's value. An
-	// invalid byte is not a rune, so leave it as is instead of rewriting it
-	// as U+FFFD.
-	if lastAlphanumeric == l && !isInvalidByteUnit(runes[l-1], units[l-1]) {
-		runes[l-1]++
+	var buf stringBuilder
+	n := len(str)
+	if carry != 0 {
+		n++
+	}
+	buf.Grow(n)
+	buf.WriteString(str[:start])
+
+	if carry != 0 {
+		buf.WriteByte(carry)
+	} else {
+		buf.WriteByte(str[start] + 1)
+		start++
 	}
 
-	buf := &stringBuilder{}
-	buf.Grow(len(str))
-	writeUnits(buf, runes, units, 0)
+	// All remaining letters and digits in the carry chain wrap.
+	// Copy intervening bytes verbatim, including invalid UTF-8.
+	for i := start; i < end; i++ {
+		c := str[i]
+		switch c {
+		case 'z':
+			c = 'a'
+		case 'Z':
+			c = 'A'
+		case '9':
+			c = '0'
+		}
+		buf.WriteByte(c)
+	}
+	buf.WriteString(str[end:])
 	return buf.String()
 }
 

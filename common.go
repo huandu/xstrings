@@ -54,11 +54,3 @@ func writeUnit(buf *stringBuilder, r rune, unit string) {
 
 	buf.WriteRune(r)
 }
-
-// writeUnits writes runes from index from, preserving the original bytes of
-// any invalid byte units.
-func writeUnits(buf *stringBuilder, runes []rune, units []string, from int) {
-	for i := from; i < len(runes); i++ {
-		writeUnit(buf, runes[i], units[i])
-	}
-}

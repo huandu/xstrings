@@ -447,6 +447,19 @@ func TestSuccessor(t *testing.T) {
 		"a中":  "b中",
 		"a中z": "b中a",
 
+		// A gap can include arbitrary bytes. Letters of either case
+		// can carry across it, but a digit and a letter cannot.
+		"y中\xffZ!": "z中\xffA!",
+		"8中\xffZ!": "8中\xffAA!",
+		"8\xff9z":  "9\xff0a",
+
+		// With no alphanumeric byte, increment the last complete rune
+		// only if it reaches the end of the string.
+		"\xff\uFFFD": "\xff\uFFFE",
+		"中\xe2\x82":  "中\xe2\x82",
+		"\u007f":     "\u0080",
+		"\uD7FF":     "\uFFFD",
+
 		// Incrementing the largest rune wraps over and yields the
 		// replacement rune, as documented.
 		"\U0010FFFF": "\uFFFD",
@@ -456,4 +469,24 @@ func TestSuccessor(t *testing.T) {
 		"-zz": "-aaa",
 		"-ZZ": "-AAA",
 	})
+}
+
+func BenchmarkSuccessor(b *testing.B) {
+	for _, tc := range []struct {
+		name, input string
+	}{
+		{"short", "item-099"},
+		{"prefix", strings.Repeat("customer_", 1024) + "0099"},
+		{"carry", strings.Repeat("Z9", 4096)},
+		{"suffix", "z" + strings.Repeat("中文", 1024)},
+		{"unicode", strings.Repeat("中文", 1024)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(tc.input)))
+			for i := 0; i < b.N; i++ {
+				Successor(tc.input)
+			}
+		})
+	}
 }
