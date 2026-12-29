@@ -104,14 +104,12 @@ func TestWidth(t *testing.T) {
 		"a\x00b":  "2",
 		"a\nb\tc": "3",
 
-		"中":       "2",
-		"，。":      "4",
-		"😀":       "2",
-		"\u0301a": "2",
-
-		// U+FFFD is the same rune as the one used to mark invalid bytes,
-		// therefore its width is zero as well.
-		"\uFFFD": "0",
+		"中":        "2",
+		"，。":       "4",
+		"😀":        "2",
+		"e\u0301":  "1", // combining mark is zero width
+		"a\u200db": "2", // zero width joiner
+		"\uFFFD":   "1", // replacement character renders as a glyph
 	})
 }
 
@@ -125,39 +123,54 @@ func TestRuneWidth(t *testing.T) {
 		"中":    "2",
 		"\x11": "0",
 
-		// Boundaries of the width table.
+		// Boundaries of control codes and printable ASCII.
 		"\x00":   "0",
 		"\x1f":   "0",
 		"\x20":   "1",
+		"\x7e":   "1",
 		"\x7f":   "0",
 		"\u0085": "0",
 		"\u009f": "0",
 		"\u00a0": "1",
-		"\u1fff": "1",
-		"\u2000": "2",
-		"\u3000": "2",
-		"\uff60": "2",
-		"\uff61": "1",
-		"\uff9f": "1",
-		"\uffa0": "2",
-		"\uffe6": "2",
-		"😀":      "2",
-		"\u0301": "1",
 
-		// RuneError is treated as a zero width rune.
-		"\uFFFD": "0",
+		// Zero-width classes: Mn, Me, Cf, Zl, Zp and Default_Ignorable.
+		"\u0301":     "0", // Mn: nonspacing combining mark
+		"\u180e":     "0", // Cf: Mongolian vowel separator
+		"\u200b":     "0", // Cf: zero width space
+		"\u200d":     "0", // Cf: zero width joiner
+		"\u2028":     "0", // Zl: line separator
+		"\u2029":     "0", // Zp: paragraph separator
+		"\u202a":     "0", // Cf: left-to-right embedding
+		"\u2060":     "0", // Cf: word joiner
+		"\u20dd":     "0", // Me: enclosing mark
+		"\ufe0f":     "0", // Mn: variation selector-16
+		"\ufeff":     "0", // Cf: BOM / zero width no-break space
+		"\uffa0":     "0", // Default_Ignorable: halfwidth hangul filler
+		"\U0001bca0": "0", // Cf: shorthand format control
 
-		// NOTE: RuneWidth follows Unicode for control codes (Cc), while
-		// PHP's mb_strwidth reports 1 for DEL and C1. It also reports
-		// 1 for "\u2018". The values asserted here are xstrings' Unicode-
-		// based and backward-compatible behavior.
-		"\u2018": "2",
+		// Characters with mandatory visible display keep nonzero width.
+		"\u00ad":     "1", // Cf: soft hyphen
+		"\u0600":     "1", // Cf: Prepended_Concatenation_Mark
+		"\u070f":     "1", // Cf: Prepended_Concatenation_Mark
+		"\U000110bd": "1", // Cf: Prepended_Concatenation_Mark
+
+		// Wide and ambiguous characters.
+		"\u2000":     "1", // EAW=A (ambiguous, defaults to narrow)
+		"\u2018":     "1", // EAW=A
+		"\u3000":     "2", // EAW=W: ideographic space
+		"\uff60":     "2", // EAW=F: fullwidth right white parenthesis
+		"\uff61":     "1", // EAW=H: halfwidth katakana
+		"\uff9f":     "1", // EAW=H
+		"\uffe6":     "2", // EAW=F: fullwidth cent sign
+		"\ufffd":     "1", // replacement character
+		"😀":          "2", // EAW=W: emoji
+		"\U0001f1e6": "2", // regional indicator
+		"\U0001f3fb": "2", // standalone emoji modifier
 	})
 }
 
 func TestRuneWidthControlCodes(t *testing.T) {
 	// All Unicode control codes (General_Category=Cc) have zero width.
-	// PHP's mb_strwidth gives DEL and C1 width 1, which is less correct.
 	for r := rune(0); r <= unicode.MaxRune; r++ {
 		if unicode.IsControl(r) && RuneWidth(r) != 0 {
 			t.Errorf("RuneWidth(%U) = %d, want 0", r, RuneWidth(r))
@@ -171,22 +184,49 @@ func TestRuneWidthControlCodes(t *testing.T) {
 
 func TestRuneWidthInvalidRunes(t *testing.T) {
 	// Values that are not valid Unicode scalar values have no glyph and
-	// therefore zero width, like control codes and utf8.RuneError.
+	// therefore zero width.
 	for _, r := range []rune{-100, -1, 0xD800, 0xDBFF, 0xDC00, 0xDFFF, unicode.MaxRune + 1} {
 		if got := RuneWidth(r); got != 0 {
 			t.Errorf("RuneWidth(%d) = %d, want 0", r, got)
 		}
 	}
 
-	// Valid runes next to the invalid ranges keep their width.
-	if got := RuneWidth(0xD7FF); got != 2 {
-		t.Errorf("RuneWidth(U+D7FF) = %d, want 2", got)
+	// Valid runes next to the invalid ranges follow the Unicode width tables.
+	if got := RuneWidth(0xD7FF); got != 0 {
+		t.Errorf("RuneWidth(U+D7FF) = %d, want 0", got)
 	}
-	if got := RuneWidth(0xE000); got != 2 {
-		t.Errorf("RuneWidth(U+E000) = %d, want 2", got)
+	if got := RuneWidth(0xE000); got != 1 {
+		t.Errorf("RuneWidth(U+E000) = %d, want 1", got)
 	}
-	if got := RuneWidth(unicode.MaxRune); got != 2 {
-		t.Errorf("RuneWidth(unicode.MaxRune) = %d, want 2", got)
+	if got := RuneWidth(unicode.MaxRune); got != 1 {
+		t.Errorf("RuneWidth(U+10FFFF) = %d, want 1", got)
+	}
+}
+
+func TestRuneWidthTables(t *testing.T) {
+	// Verify generated tables are sorted and non-overlapping so binary search is valid.
+	for _, tbl := range []struct {
+		name   string
+		ranges []widthRange
+	}{
+		{"zeroWidthRanges", zeroWidthRanges},
+		{"wideEastAsianRanges", wideEastAsianRanges},
+	} {
+		for i, r := range tbl.ranges {
+			if r.first > r.last {
+				t.Errorf("%s[%d]: first %U > last %U", tbl.name, i, r.first, r.last)
+			}
+			if i > 0 && tbl.ranges[i-1].last >= r.first {
+				t.Errorf("%s[%d]: overlaps previous range", tbl.name, i)
+			}
+		}
+	}
+
+	// Zero-width and wide tables must not overlap.
+	for _, r := range zeroWidthRanges {
+		if inWidthRanges(r.first, wideEastAsianRanges) || inWidthRanges(r.last, wideEastAsianRanges) {
+			t.Errorf("zero-width range %U..%U overlaps wide ranges", r.first, r.last)
+		}
 	}
 }
 
