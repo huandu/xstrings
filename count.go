@@ -3,6 +3,8 @@
 
 package xstrings
 
+//go:generate go run ./internal/genwidth
+
 import (
 	"unicode"
 	"unicode/utf8"
