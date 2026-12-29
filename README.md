@@ -62,6 +62,7 @@ _Keep this table sorted by Function in ascending order._
 | [ToSnakeCase](https://godoc.org/github.com/huandu/xstrings#ToSnakeCase)           | `String#underscore` in RoR                                                      | [#1](https://github.com/huandu/xstrings/issues/1)   |
 | [Translate](https://godoc.org/github.com/huandu/xstrings#Translate)               | `str.translate` in Python; `String#tr` in Ruby; `strtr` in PHP; `tr///` in Perl | [#21](https://github.com/huandu/xstrings/issues/21) |
 | [Width](https://godoc.org/github.com/huandu/xstrings#Width)                       | `wcwidth.wcswidth` in Python                                                    | [#26](https://github.com/huandu/xstrings/issues/26) |
+| [WidthGraphemes](https://godoc.org/github.com/huandu/xstrings#WidthGraphemes)     | `wcwidth.wcswidth` in Python                                                    | [#112](https://github.com/huandu/xstrings/issues/112) |
 | [WordCount](https://godoc.org/github.com/huandu/xstrings#WordCount)               | `str_word_count` in PHP                                                         | [#14](https://github.com/huandu/xstrings/issues/14) |
 | [WordSplit](https://godoc.org/github.com/huandu/xstrings#WordSplit)               | -                                                                               | [#14](https://github.com/huandu/xstrings/issues/14) |
 
