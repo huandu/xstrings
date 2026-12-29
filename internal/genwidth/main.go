@@ -321,10 +321,6 @@ func vsSet(source, selector string) *codepointSet {
 	for _, line := range strings.Split(source, "\n") {
 		parts := strings.SplitN(line, "#", 2)
 		fields := strings.Split(parts[0], ";")
-		if len(fields) == 0 {
-			continue
-		}
-
 		cps := strings.Fields(fields[0])
 		if len(cps) == 2 && cps[1] == selector {
 			set.add(parseHex(cps[0]))

@@ -38,6 +38,7 @@ func TestWidthGraphemes(t *testing.T) {
 		// Variation selectors.
 		"♀️":  "2", // U+FE0F: emoji presentation
 		"♀︎":  "1", // U+FE0E: text presentation
+		"⌚︎":  "1", // U+FE0E narrows a wide base (U+231A)
 		"1️⃣": "2", // keycap sequence
 
 		// Mixed content.
