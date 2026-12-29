@@ -3,6 +3,23 @@
 
 package xstrings
 
+import "unicode/utf8"
+
+// Special code points used by grapheme-aware width measurement.
+const (
+	runeZWJ  = '\u200D' // ZERO WIDTH JOINER
+	runeVS15 = '\uFE0E' // VARIATION SELECTOR-15 (text presentation)
+	runeVS16 = '\uFE0F' // VARIATION SELECTOR-16 (emoji presentation)
+
+	maxBMPRune       = 0xFFFF  // highest code point in the Basic Multilingual Plane
+	minEmojiModifier = 0x1F3FB // EMOJI MODIFIER FITZPATRICK TYPE-1-2
+	maxEmojiModifier = 0x1F3FF // EMOJI MODIFIER FITZPATRICK TYPE-6
+
+	// Lowest code point in iscViramaRanges and categoryMCRanges (U+0903
+	// DEVANAGARI SIGN VISARGA). Guards two binary searches for Latin text.
+	minIndicCombiningRune = 0x0903
+)
+
 // WidthGraphemes returns the display width of s in a monospaced terminal, in cells,
 // treating multi-codepoint emoji and combining sequences as single units.
 //
@@ -18,66 +35,81 @@ package xstrings
 // Control codes and invalid scalar values contribute zero width, consistent with
 // RuneWidth (POSIX wcwidth returns -1 instead). ANSI escape sequences and
 // terminal-specific corrections are not handled.
+//
+// The input is scanned once without heap allocations; single-codepoint widths
+// are obtained from RuneWidth.
 func WidthGraphemes(s string) int {
-	runes := []rune(s)
 	total := 0
 	clusterWidth := 0
-	lastMeasuredIdx := -2
+	hasLastMeasured := false
 	lastMeasuredRune := rune(-1)
 	lastMeasuredW := 0
 	prevWasVirama := false
 	riUnpaired := false
 
-	for idx := 0; idx < len(runes); idx++ {
-		r := runes[idx]
-		riUnpairedBefore := riUnpaired
-		riUnpaired = false
+	for i := 0; i < len(s); {
+		var r rune
+		var w int
 
-		switch {
-		case r == '\u200D': // ZWJ: join the following pictograph into this cluster.
-			if prevWasVirama {
-				// Keep prevWasVirama so the following consonant is absorbed
-				// into the same cluster (UAX #29 GB9c).
-				continue
-			}
+		if b := s[i]; b < asciiLimit {
+			r = rune(b)
+			w = asciiWidth(b)
+			i++
+		} else {
+			var size int
+			r, size = utf8.DecodeRuneInString(s[i:])
+			i += size
+			riUnpairedBefore := riUnpaired
+			riUnpaired = false
 
-			if idx+1 < len(runes) {
-				lastMeasuredW = 0
-				idx++ // consume the joined rune as part of the cluster
-			}
-
-			prevWasVirama = false
-			continue
-
-		case r == '\uFE0F' && lastMeasuredIdx >= 0: // VS16: emoji presentation.
-			if inWidthRanges(lastMeasuredRune, vs16NarrowToWideRanges) {
-				clusterWidth = 2
-			}
-
-			lastMeasuredIdx = -2
-			continue
-
-		case r == '\uFE0E' && lastMeasuredIdx >= 0: // VS15: text presentation.
-			if inWidthRanges(lastMeasuredRune, vs15WideToNarrowRanges) && lastMeasuredW == 2 {
-				total--
-			}
-
-			lastMeasuredIdx = -2
-			continue
-
-		case r > 0xFFFF:
-			if inWidthRanges(r, regionalIndicatorRanges) {
-				riUnpaired = !riUnpairedBefore
-				if riUnpairedBefore {
-					lastMeasuredRune = r
+			switch {
+			case r == runeZWJ: // ZWJ: join the following pictograph into this cluster.
+				if prevWasVirama {
+					// Keep prevWasVirama so the following consonant is absorbed
+					// into the same cluster (UAX #29 GB9c).
 					continue
 				}
-			} else if r >= 0x1F3FB && r <= 0x1F3FF && isEmojiZWJBase(lastMeasuredRune) {
+
+				if i < len(s) {
+					_, nextSize := utf8.DecodeRuneInString(s[i:])
+					i += nextSize
+					lastMeasuredW = 0
+				}
+
+				prevWasVirama = false
 				continue
+
+			case r == runeVS16 && hasLastMeasured: // VS16: emoji presentation.
+				if inWidthRanges(lastMeasuredRune, vs16NarrowToWideRanges) {
+					clusterWidth = 2
+				}
+
+				hasLastMeasured = false
+				continue
+
+			case r == runeVS15 && hasLastMeasured: // VS15: text presentation.
+				if inWidthRanges(lastMeasuredRune, vs15WideToNarrowRanges) && lastMeasuredW == 2 {
+					total--
+				}
+
+				hasLastMeasured = false
+				continue
+
+			case r > maxBMPRune:
+				if inWidthRanges(r, regionalIndicatorRanges) {
+					riUnpaired = !riUnpairedBefore
+					if riUnpairedBefore {
+						lastMeasuredRune = r
+						continue
+					}
+				} else if minEmojiModifier <= r && r <= maxEmojiModifier && isEmojiZWJBase(lastMeasuredRune) {
+					continue
+				}
 			}
+
+			w = RuneWidth(r)
 		}
 
-		w := RuneWidth(r)
 		switch {
 		case w > 0:
 			if prevWasVirama {
@@ -89,17 +121,17 @@ func WidthGraphemes(s string) int {
 				clusterWidth = w
 			}
 
-			lastMeasuredIdx = idx
+			hasLastMeasured = true
 			lastMeasuredRune = r
 			lastMeasuredW = w
 			prevWasVirama = false
 
-		case inWidthRanges(r, iscViramaRanges):
+		case r >= minIndicCombiningRune && inWidthRanges(r, iscViramaRanges):
 			prevWasVirama = true
 
-		case lastMeasuredIdx >= 0 && inWidthRanges(r, categoryMCRanges):
+		case hasLastMeasured && r >= minIndicCombiningRune && inWidthRanges(r, categoryMCRanges):
 			clusterWidth = 2
-			lastMeasuredIdx = -2
+			hasLastMeasured = false
 			prevWasVirama = false
 
 		default:

@@ -50,11 +50,32 @@ func isAlphabet(r rune) bool {
 	return unicode.IsLetter(r) && (r <= unicode.MaxLatin1 || !unicode.Is(unicode.Han, r))
 }
 
+// Width-related code point boundaries shared by Width, RuneWidth and
+// WidthGraphemes.
+const (
+	asciiLimit          = 0x80
+	asciiPrintableStart = 0x20
+	asciiDelete         = 0x7f
+	c1ControlStart      = 0xa0
+)
+
+// asciiWidth returns the width of a single ASCII byte, shared by RuneWidth and
+// WidthGraphemes. Control codes (including NUL and DEL) have width 0.
+func asciiWidth(b byte) int {
+	if b >= asciiPrintableStart && b < asciiDelete {
+		return 1
+	}
+
+	return 0
+}
+
 // Width returns the display width of str in a monospaced terminal, in cells.
 //
-// It is the sum of RuneWidth over all runes in str. It does not perform
-// grapheme cluster segmentation, so multi-rune sequences such as emoji ZWJ
-// sequences or variation selectors are measured rune by rune.
+// It is the sum of RuneWidth over all runes in str. Width is not grapheme
+// cluster aware: multi-rune sequences such as emoji ZWJ sequences, flags,
+// skin tone modifiers and variation selectors are measured rune by rune and
+// will over- or under-count their terminal cell width. Use WidthGraphemes for
+// strings that may contain complex emoji or combining sequences.
 func Width(str string) int {
 	n := 0
 	for _, r := range str {
@@ -86,13 +107,13 @@ func RuneWidth(r rune) int {
 		return 0
 	}
 
-	// Fast path for printable ASCII.
-	if 0x20 <= r && r < 0x7f {
-		return 1
+	// Fast path for ASCII.
+	if r < asciiLimit {
+		return asciiWidth(byte(r))
 	}
 
 	// POSIX wcwidth() returns -1 for C0/C1 control codes; xstrings uses 0.
-	if r < 0x20 || (0x7f <= r && r < 0xa0) {
+	if r < c1ControlStart {
 		return 0
 	}
 

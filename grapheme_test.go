@@ -67,3 +67,50 @@ func TestWidthGraphemesVsWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestWidthGraphemesEdgeCases(t *testing.T) {
+	runTestCases(t, func(str string) string {
+		return fmt.Sprint(WidthGraphemes(str))
+	}, _M{
+		// ASCII control codes contribute zero width; invalid UTF-8 bytes
+		// decode to U+FFFD (width 1), consistent with RuneWidth.
+		"a\x00b":       "2",
+		"a\x1fb":       "2",
+		"a\xffb":       "3",
+		"\xff\xfe":     "2",
+		"\xed\xa0\x80": "3", // UTF-8 encoded surrogate: 3 invalid bytes
+
+		// Trailing or dangling special selectors consume no extra runes.
+		"a\u200d":       "1",
+		"a\ufe0f":       "1",
+		"a\ufe0e":       "1",
+		"\u200d":        "0",
+		"\ufe0f":        "0",
+		"\ufe0e":        "0",
+		"a\u200d\ufe0f": "1",
+
+		// Virama and Invisible_Stacker conjuncts (UAX #29 GB9c).
+		"क\u094dष":       "2",
+		"क\u094d\u200dष": "2",
+		"က\u1039က":       "2",
+		"ខ\u17d2ក":       "2",
+
+		// Spacing combining marks following a base.
+		"क\u0903": "2",
+		"\u0903":  "0",
+	})
+
+	// The lower-bound guard for Indic virama/Mc table lookups must not exclude
+	// any code point stored in those tables.
+	for _, r := range []struct {
+		name   string
+		ranges []widthRange
+	}{
+		{"iscViramaRanges", iscViramaRanges},
+		{"categoryMCRanges", categoryMCRanges},
+	} {
+		if got := r.ranges[0].first; got < minIndicCombiningRune {
+			t.Errorf("%s starts at U+%04X, below minIndicCombiningRune U+%04X", r.name, got, minIndicCombiningRune)
+		}
+	}
+}
