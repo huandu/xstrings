@@ -40,12 +40,12 @@ func TestWidthGraphemes(t *testing.T) {
 		"👍🏽": "2",
 
 		// Variation selectors.
-		"♀️":                "2", // U+FE0F: emoji presentation
-		"♀︎":                "1", // U+FE0E: text presentation
-		"⌚︎":                "1", // U+FE0E narrows a wide base (U+231A)
-		"⌚\ufe0e\u094dक":                  "2", // VS15 followed by virama must not leak -1 into total
+		"♀️":             "2", // U+FE0F: emoji presentation
+		"♀︎":             "1", // U+FE0E: text presentation
+		"⌚︎":             "1", // U+FE0E narrows a wide base (U+231A)
+		"⌚\ufe0e\u094dक": "2", // VS15 followed by virama must not leak -1 into total
 		"⌚\ufe0e\u094d⌚\ufe0e\u094d⌚\ufe0e": "1", // single virama-joined cluster ending in VS15 must not go negative
-		"1️⃣":               "2", // keycap sequence
+		"1️⃣": "2", // keycap sequence
 
 		// Mixed content.
 		"a👨‍👩‍👧b": "4",
