@@ -55,6 +55,7 @@ func WidthGraphemes(s string) int {
 			r = rune(b)
 			w = asciiWidth(b)
 			i++
+			riUnpaired = false
 		} else {
 			var size int
 			r, size = utf8.DecodeRuneInString(s[i:])
@@ -89,7 +90,7 @@ func WidthGraphemes(s string) int {
 
 			case r == runeVS15 && hasLastMeasured: // VS15: text presentation.
 				if inWidthRanges(lastMeasuredRune, vs15WideToNarrowRanges) && lastMeasuredW == 2 {
-					total--
+					clusterWidth = 1
 				}
 
 				hasLastMeasured = false
