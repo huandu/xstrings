@@ -4,6 +4,7 @@
 package xstrings
 
 import (
+	"math/rand"
 	"sort"
 	"strings"
 	"testing"
@@ -456,4 +457,27 @@ func TestSuccessor(t *testing.T) {
 		"-zz": "-aaa",
 		"-ZZ": "-AAA",
 	})
+}
+
+func BenchmarkShuffleMixedUnits(b *testing.B) {
+	for _, size := range []struct {
+		name    string
+		repeats int
+	}{{"short", 1}, {"long", 32}} {
+		input := strings.Repeat("Go中e\u0301\xff", size.repeats)
+		b.Run("default/"+size.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				Shuffle(input)
+			}
+		})
+		b.Run("seeded/"+size.name, func(b *testing.B) {
+			src := rand.NewSource(1)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				ShuffleSource(input, src)
+			}
+		})
+	}
 }
