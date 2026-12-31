@@ -558,6 +558,17 @@ func FirstRuneToLower(str string) string {
 	return buf.String()
 }
 
+// splitShuffleUnits keeps each rune's original bytes, including invalid UTF-8.
+func splitShuffleUnits(str string) []string {
+	units := make([]string, 0, utf8.RuneCountInString(str))
+	for len(str) > 0 {
+		_, size := utf8.DecodeRuneInString(str)
+		units = append(units, str[:size])
+		str = str[size:]
+	}
+	return units
+}
+
 // Shuffle randomizes the order of the runes in str using the default
 // source in math/rand. Each invalid UTF-8 byte is shuffled as a separate
 // unit. The bytes can form a valid rune in their new order.
@@ -566,7 +577,7 @@ func Shuffle(str string) string {
 		return str
 	}
 
-	_, units := splitRuneUnits(str)
+	units := splitShuffleUnits(str)
 	index := 0
 
 	for i := len(units) - 1; i > 0; i-- {
@@ -594,7 +605,7 @@ func ShuffleSource(str string, src rand.Source) string {
 		return str
 	}
 
-	_, units := splitRuneUnits(str)
+	units := splitShuffleUnits(str)
 	index := 0
 	r := rand.New(src)
 
