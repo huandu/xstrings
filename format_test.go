@@ -27,6 +27,8 @@ func TestExpandTabs(t *testing.T) {
 		sep("abcdefg\thij\nk\tl", "4"):  "abcdefg hij\nk   l",
 		sep("z中\t文\tw", "4"):            "z中 文  w",
 		sep("abcdef", "4"):              "abcdef",
+		sep("", "4"):                    "",
+		sep("中\xff\nword", "4"):         "中\xff\nword",
 		sep("\t\xffx", "4"):             "    \xffx",
 		sep("\xff\t\xfe", "4"):          "\xff   \xfe", // U+FFFD has width 1
 		sep("\t\uFFFD", "4"):            "    \uFFFD",
@@ -240,5 +242,25 @@ func TestJustifyLargeLength(t *testing.T) {
 	if wantBytes := 1 + (length-1)*3; Len(got) != length || len(got) != wantBytes {
 		t.Errorf("Center(\"a\", %d, \"中\") length = %d runes / %d bytes, want %d runes / %d bytes",
 			length, Len(got), len(got), length, wantBytes)
+	}
+}
+
+func BenchmarkExpandTabs(b *testing.B) {
+	for _, c := range []struct {
+		name  string
+		input string
+	}{
+		{"short_no_tabs", "a short ASCII line"},
+		{"ascii_no_tabs", strings.Repeat("a", 1024)},
+		{"wide_no_tabs", strings.Repeat("中🌿", 256)},
+		{"late_tab", strings.Repeat("a", 1024) + "\t"},
+		{"many_tabs", "a\tb\tc\td\te\tf"},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				ExpandTabs(c.input, 4)
+			}
+		})
 	}
 }

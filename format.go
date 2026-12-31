@@ -4,6 +4,7 @@
 package xstrings
 
 import (
+	"strings"
 	"unicode/utf8"
 )
 
@@ -26,6 +27,10 @@ const maxInt = int(^uint(0) >> 1)
 func ExpandTabs(str string, tabSize int) string {
 	if tabSize <= 0 {
 		panic("tab size must be positive")
+	}
+
+	if strings.IndexByte(str, '\t') < 0 {
+		return str
 	}
 
 	var r rune
@@ -62,10 +67,6 @@ func ExpandTabs(str string, tabSize int) string {
 		}
 
 		str = str[size:]
-	}
-
-	if output == nil {
-		return orig
 	}
 
 	return output.String()
