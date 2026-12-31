@@ -97,7 +97,7 @@ func toCamelCase(str string, isBig bool) string {
 			if isFirstRuneCapitalized {
 				if isCapitalizedRune(r0) {
 					r0 = unicode.ToLower(r0)
-				} else {
+				} else if !unicode.IsMark(r0) {
 					isFirstRuneCapitalized = false
 				}
 			}
