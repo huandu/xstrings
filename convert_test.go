@@ -124,6 +124,10 @@ func TestToSnakeCaseAndToKebabCase(t *testing.T) {
 
 func TestToCamelCase(t *testing.T) {
 	runTestCases(t, ToCamelCase, _M{
+		// Combining marks don't end a run of capitals.
+		"E\u0301COLE_ID":        "e\u0301coleId",
+		"ID_RE\u0301SUME\u0301": "idRe\u0301sume\u0301",
+
 		"option_A":        "optionA",
 		"option-A":        "optionA",
 		"option A":        "optionA",
@@ -175,6 +179,10 @@ func TestToCamelCase(t *testing.T) {
 
 func TestToPascalCase(t *testing.T) {
 	runTestCases(t, ToPascalCase, _M{
+		// Combining marks don't end a run of capitals.
+		"E\u0301COLE_ID":        "E\u0301coleId",
+		"ID_RE\u0301SUME\u0301": "IdRe\u0301sume\u0301",
+
 		"option_A":        "OptionA",
 		"option-A":        "OptionA",
 		"option A":        "OptionA",
