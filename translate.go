@@ -668,9 +668,9 @@ func Delete(str, pattern string) string {
 //
 // Samples:
 //
-//	Count("hello", "aeiou") => 3
-//	Count("hello", "a-k")   => 3
-//	Count("hello", "^a-k")  => 2
+//	Count("hello", "aeiou") => 2
+//	Count("hello", "a-k")   => 2
+//	Count("hello", "^a-k")  => 3
 func Count(str, pattern string) int {
 	if pattern == "" || str == "" {
 		return 0
