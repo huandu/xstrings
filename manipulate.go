@@ -206,41 +206,20 @@ func Scrub(str, repl string) string {
 // It may also contain ASCII apostrophes and hyphens, but cannot start with them.
 // The classification does not use the system locale.
 func WordSplit(str string) []string {
-	var word string
 	var words []string
-	var r rune
-	var size, pos int
-
-	inWord := false
-
-	for len(str) > 0 {
-		r, size = utf8.DecodeRuneInString(str)
-
-		switch {
-		case isAlphabet(r):
-			if !inWord {
-				inWord = true
-				word = str
-				pos = 0
+	start := -1
+	for i, r := range str {
+		if isAlphabet(r) {
+			if start < 0 {
+				start = i
 			}
-
-		case inWord && (r == '\'' || r == '-'):
-			// Still in word.
-
-		default:
-			if inWord {
-				inWord = false
-				words = append(words, word[:pos])
-			}
+		} else if start >= 0 && r != '\'' && r != '-' {
+			words = append(words, str[start:i])
+			start = -1
 		}
-
-		pos += size
-		str = str[size:]
 	}
-
-	if inWord {
-		words = append(words, word[:pos])
+	if start >= 0 {
+		words = append(words, str[start:])
 	}
-
 	return words
 }

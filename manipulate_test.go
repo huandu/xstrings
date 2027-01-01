@@ -239,5 +239,25 @@ func TestWordSplit(t *testing.T) {
 		"'quoted'":    "quoted'",
 		"a  b":        sep("a", "b"),
 		"\xffabc":     "abc",
+
+		"é'\xffλ-\xe2\x82ß": sep("é'", "λ-", "ß"),
+		"é中λ\uFFFDß":        sep("é", "λ", "ß"),
 	})
+}
+
+func BenchmarkWordSplit(b *testing.B) {
+	for _, tc := range []struct{ name, text string }{
+		{"English", "It's a five-minute walk to the station. Take the next train to the city center, then change at Park Road."},
+		{"Mixed", "Café des Arts, 12 rue de l'Église. 東京駅から徒歩5分。 Open Monday-Friday, 9 am to 5 pm."},
+		{"Han", "春眠不觉晓，处处闻啼鸟。夜来风雨声，花落知多少。"},
+		{"Single", "single-hyphenated-word"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.SetBytes(int64(len(tc.text)))
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				WordSplit(tc.text)
+			}
+		})
+	}
 }
