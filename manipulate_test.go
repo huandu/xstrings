@@ -21,11 +21,31 @@ func TestReverse(t *testing.T) {
 		"😀a":  "a😀",
 
 		// Reordering invalid bytes can form a valid rune.
-		"a\xffb":     "b\xffa",
-		"\x80\xc3":   "À",
-		"À":          "À",
-		"a\x80\xc3b": "bÀa",
+		"a\xffb":          "b\xffa",
+		"\x80\xc3":        "À",
+		"À":               "À",
+		"a\x80\xc3b":      "bÀa",
+		"\x00\x7f中\xff😀A": "A😀\xff中\x7f\x00",
+		"a\xe2\x82z":      "z\x82\xe2a",
 	})
+}
+
+var reverseResult string
+
+func BenchmarkReverse(b *testing.B) {
+	for _, tc := range []struct{ name, input string }{
+		{"ASCII", strings.Repeat("abcde", 200)},
+		{"Mixed", strings.Repeat("a中😀", 125)},
+		{"Invalid", strings.Repeat("\x80a\xff\xc3", 250)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(tc.input)))
+			for i := 0; i < b.N; i++ {
+				reverseResult = Reverse(tc.input)
+			}
+		})
+	}
 }
 
 func TestSlice(t *testing.T) {

@@ -12,19 +12,20 @@ import (
 // separate unit. Reordered bytes can form a valid rune, so reversing twice
 // may not restore the original string if it contains invalid UTF-8.
 func Reverse(str string) string {
-	var size int
-
+	buf := make([]byte, len(str))
 	tail := len(str)
-	buf := make([]byte, tail)
-	s := buf
-
 	for len(str) > 0 {
-		_, size = utf8.DecodeRuneInString(str)
+		if str[0] < utf8.RuneSelf {
+			tail--
+			buf[tail] = str[0]
+			str = str[1:]
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(str)
 		tail -= size
-		s = append(s[:tail], []byte(str[:size])...)
+		copy(buf[tail:], str[:size])
 		str = str[size:]
 	}
-
 	return string(buf)
 }
 
